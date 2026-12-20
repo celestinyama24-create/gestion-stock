@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -446,6 +448,18 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       message(context, "Donne un nom à l'article.");
       return;
     }
+    final prixUsdValeur = double.tryParse(prixUsd.text.replaceAll(',', '.'));
+    final prixFcValeur = double.tryParse(prixFc.text.replaceAll(',', '.'));
+    final stockValeur = int.tryParse(stock.text);
+    final seuilValeur = int.tryParse(seuil.text);
+    if (prixUsdValeur == null || prixFcValeur == null || prixUsdValeur < 0 || prixFcValeur < 0) {
+      message(context, 'Saisis des prix valides et positifs ou égaux à zéro.');
+      return;
+    }
+    if (stockValeur == null || stockValeur < 0 || seuilValeur == null || seuilValeur < 0) {
+      message(context, 'Le stock et le seuil doivent être des nombres entiers positifs ou nuls.');
+      return;
+    }
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     var ref = reference.text.trim().toUpperCase();
     if (ref.isEmpty) {
@@ -462,10 +476,10 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       'type': type,
       'taille': taille.text.trim(),
       'couleur': couleur.text.trim(),
-      'prixUsd': double.tryParse(prixUsd.text.replaceAll(',', '.')) ?? 0.0,
-      'prixFc': double.tryParse(prixFc.text.replaceAll(',', '.')) ?? 0.0,
-      'stock': int.tryParse(stock.text) ?? 0,
-      'seuil': int.tryParse(seuil.text) ?? 3,
+      'prixUsd': prixUsdValeur,
+      'prixFc': prixFcValeur,
+      'stock': stockValeur,
+      'seuil': seuilValeur,
       'photo': photo,
     });
     await stockage.sauver();
@@ -746,6 +760,10 @@ class _StockScreenState extends State<StockScreen> {
       ),
     );
     if (nouveau != null) {
+      if (nouveau < 0) {
+        message(context, 'Le stock ne peut pas être négatif.');
+        return;
+      }
       p['stock'] = nouveau;
       await stockage.sauver();
       setState(() {});
@@ -921,8 +939,88 @@ class _RapportScreenState extends State<RapportScreen> {
     if (mounted) message(context, 'Code changé.');
   }
 
+  Future<void> exporterDonnees() async {
+    try {
+      final sauvegarde = <String, dynamic>{
+        'format': 'gestion_stock_backup',
+        'version': 1,
+        'exportedAt': DateTime.now().toIso8601String(),
+        'data': stockage.data,
+      };
+      final octets = Uint8List.fromList(utf8.encode(jsonEncode(sauvegarde)));
+      final nom = 'gestion-stock-${DateTime.now().toIso8601String().replaceAll(':', '-')}.json';
+      final chemin = await FilePicker.platform.saveFile(
+        dialogTitle: 'Enregistrer la sauvegarde',
+        fileName: nom,
+        bytes: octets,
+      );
+      if (chemin != null && mounted) {
+        message(context, 'Sauvegarde créée. Conserve ce fichier en lieu sûr.');
+      }
+    } catch (e) {
+      if (mounted) message(context, 'Échec de la sauvegarde : $e');
+    }
+  }
+
+  Future<void> importerDonnees() async {
+    try {
+      final resultat = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        withData: true,
+      );
+      if (resultat == null || resultat.files.isEmpty) return;
+      final octets = resultat.files.single.bytes;
+      if (octets == null) {
+        message(context, 'Impossible de lire ce fichier.');
+        return;
+      }
+      final contenu = jsonDecode(utf8.decode(octets));
+      if (contenu is! Map || contenu['format'] != 'gestion_stock_backup' || contenu['version'] != 1 || contenu['data'] is! Map) {
+        message(context, 'Ce fichier n’est pas une sauvegarde reconnue de Gestion Stock.');
+        return;
+      }
+      final donnees = Map<String, dynamic>.from(contenu['data'] as Map);
+      final produits = donnees['produits'];
+      final ventes = donnees['ventes'];
+      if (produits is! List || ventes is! List ||
+          produits.any((p) => p is! Map || p['nom'] == null || p['stock'] is! num) ||
+          ventes.any((v) => v is! Map || v['date'] == null || v['montant'] is! num)) {
+        message(context, 'La sauvegarde est incomplète ou contient des données invalides.');
+        return;
+      }
+      final confirmer = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restaurer la sauvegarde ?'),
+          content: Text('Cette opération remplacera les données actuelles par ${produits.length} article(s) et ${ventes.length} vente(s). Fais d’abord une sauvegarde actuelle si tu veux la conserver.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remplacer les données')),
+          ],
+        ),
+      );
+      if (confirmer != true || !mounted) return;
+      donnees.putIfAbsent('taux', () => 0.0);
+      donnees.putIfAbsent('pin', () => '1234');
+      stockage.data = donnees;
+      await stockage.sauver();
+      if (mounted) {
+        setState(() {});
+        message(context, 'Sauvegarde restaurée avec succès.');
+      }
+    } catch (e) {
+      if (mounted) message(context, 'Impossible de restaurer ce fichier : $e');
+    }
+  }
+
   Future<void> enregistrerTaux() async {
-    stockage.taux = double.tryParse(tauxCtrl.text.replaceAll(',', '.')) ?? 0.0;
+    final valeur = double.tryParse(tauxCtrl.text.replaceAll(',', '.'));
+    if (valeur == null || valeur <= 0) {
+      message(context, 'Saisis un taux de change supérieur à zéro.');
+      return;
+    }
+    stockage.taux = valeur;
     await stockage.sauver();
     if (mounted) {
       message(context, 'Taux enregistré.');
@@ -937,15 +1035,18 @@ class _RapportScreenState extends State<RapportScreen> {
     }
     final maintenant = DateTime.now();
     final aujourdhui = ventesDuJour();
-    final semaine = stockage.ventes
-        .where((v) => maintenant.difference(DateTime.parse(v['date'])).inDays < 7)
-        .toList();
+    final semaine = stockage.ventes.where((v) {
+      final jours = maintenant.difference(DateTime.parse(v['date'])).inDays;
+      return jours >= 0 && jours < 7;
+    }).toList();
     final historique = [...stockage.ventes]..sort((a, b) => b['date'].compareTo(a['date']));
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Rapport'),
         actions: [
+          IconButton(icon: const Icon(Icons.backup_outlined), tooltip: 'Sauvegarder les données', onPressed: exporterDonnees),
+          IconButton(icon: const Icon(Icons.restore), tooltip: 'Restaurer une sauvegarde', onPressed: importerDonnees),
           IconButton(icon: const Icon(Icons.lock_reset), tooltip: 'Changer le code', onPressed: changerPin),
         ],
       ),
