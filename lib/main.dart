@@ -4717,7 +4717,8 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
     try {
       final maintenant = DateTime.now();
       final nomBoutiqueFichier = stockage.nomBoutiqueLocaleActive
-          .toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_
+          .toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+      final nom = 'cedjvendo_${nomBoutiqueFichier}_${maintenant.year}${maintenant.month.toString().padLeft(2, '0')}${maintenant.day.toString().padLeft(2, '0')}.json';
       final donneesExportees = Map<String, dynamic>.from(stockage.data)
         ..remove('pin')
         ..remove('pinHash')
