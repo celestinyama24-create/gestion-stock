@@ -177,7 +177,13 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release
+          # Clé anon publique du projet CedjVendo : RLS protège les données côté PostgreSQL.
+          SUPABASE_URL: https://dafyjjqqbgnpvdleezzs.supabase.co
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZnlqanFxYmducHZkbGVlenpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyNzY5NTcsImV4cCI6MjExMzg1Mjk1N30.7tRex0tWNxrKV47aOxvleJVvN0mfsEQTA5UraIP-bpo
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - name: Supprimer la clé du runner
         if: always()
         run: rm -f android/app/release-keystore.jks
