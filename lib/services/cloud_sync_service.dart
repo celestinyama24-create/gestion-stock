@@ -31,10 +31,11 @@ class CloudSyncService {
   bool get isSignedIn => currentUser != null;
 
   Future<void> inscrire(String email, String motDePasse) async {
+    // Sans lien de redirection propre à CedjVendo configuré, Supabase
+    // utilise l'URL de confirmation définie dans les paramètres du projet.
     await _client.auth.signUp(
       email: email.trim(),
       password: motDePasse,
-      emailRedirectTo: 'jeremiemapapa://login-callback',
     );
   }
 
