@@ -4223,6 +4223,7 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
       stockage.data['_cloudBoutiqueId'] = id;
       stockage.data['_cloudVersion'] = ecriture.version;
       await stockage.sauver(synchroniserCloud: false);
+      cloudDataRevision.value++;
     }
 
     await _chargerBoutiques();
@@ -4443,6 +4444,9 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
         rethrow;
       }
       await CloudAutoSync.confirmerImportation();
+      // L'accueil écoute cette révision pour retirer immédiatement le panneau
+      // de première configuration après une importation réussie.
+      cloudDataRevision.value++;
       if (mounted) {
         setState(() => statut = pinLocalConfigure
             ? 'Importation terminée. Version cloud ${distant.version}. Ton code PIN local est conservé.'
