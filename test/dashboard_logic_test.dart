@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:babouches_sacs/main.dart';
+import 'package:cedjvendo/main.dart';
 
 void main() {
   group('saisie des nombres', () {
