@@ -334,7 +334,7 @@ class Stockage {
     final sourceProduct = sourceProducts.firstWhere((p) => p['id']?.toString() == produitId);
     final stockSource = (sourceProduct['stock'] as num).toInt();
     if (quantite > stockSource) throw ArgumentError('Stock insuffisant : seulement $stockSource unité(s) disponible(s).');
-    String normaliser(dynamic v) => (v ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    String normaliser(dynamic v) => (v ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     final nom = normaliser(sourceProduct['nom']);
     final marque = normaliser(sourceProduct['marque']);
     final modele = normaliser(sourceProduct['modele'] ?? sourceProduct['taille']);
