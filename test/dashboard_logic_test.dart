@@ -348,8 +348,11 @@ void main() {
       expect(stockage.verifierPin('1234'), isTrue);
       expect(stockage.avertissementChargement, isNotNull);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('donnees_boutique'), isNot(contains('{json-invalide')));
-      expect(sauvegardeValide(jsonDecode(prefs.getString('donnees_boutique')!)), isTrue);
+      final cleDonneesActive = 'cedjvendo_boutique_${stockage.boutiqueLocaleActiveId}_donnees';
+      final donneesEnregistrees = prefs.getString(cleDonneesActive);
+      expect(donneesEnregistrees, isNotNull);
+      expect(donneesEnregistrees, isNot(contains('{json-invalide')));
+      expect(sauvegardeValide(jsonDecode(donneesEnregistrees!)), isTrue);
     });
 
     test('une ancienne donnée corrompue ne bloque pas le nouvel enregistrement', () async {
