@@ -1231,41 +1231,7 @@ Widget navigationBoutique(BuildContext context, int selection) {
   );
 }
 
-// ===================== LOGO : BABOUCHE =====================
-class BabouchePainter extends CustomPainter {
-  final Color couleur;
-  const BabouchePainter({required this.couleur});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final e = size.width / 100;
-    final chemin = Path()
-      ..moveTo(22 * e, 38 * e)
-      ..cubicTo(22 * e, 28 * e, 34 * e, 24 * e, 50 * e, 24 * e)
-      ..cubicTo(66 * e, 24 * e, 78 * e, 28 * e, 80 * e, 38 * e)
-      ..lineTo(82 * e, 66 * e)
-      ..cubicTo(82 * e, 75 * e, 76 * e, 80 * e, 66 * e, 80 * e)
-      ..lineTo(36 * e, 80 * e)
-      ..cubicTo(27 * e, 80 * e, 22 * e, 74 * e, 22 * e, 66 * e)
-      ..close();
-    canvas.drawPath(chemin, Paint()..color = couleur);
-    final bride = Path()
-      ..moveTo(33 * e, 48 * e)
-      ..cubicTo(46 * e, 42 * e, 60 * e, 42 * e, 74 * e, 48 * e);
-    canvas.drawPath(
-      bride,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3 * e
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant BabouchePainter oldDelegate) => oldDelegate.couleur != couleur;
-}
-
+// ===================== VISUELS DES ARTICLES =====================
 Widget vignette(Map<String, dynamic> p, double taille) {
   final photo = p['photo'] as String?;
   if (photo != null && photo.isNotEmpty) {
@@ -3325,7 +3291,7 @@ Future<void> _partagerFactureVente(
     final document = pw.Document();
     document.addPage(pw.MultiPage(
       build: (ctx) => [
-        pw.Center(child: pw.Text('JÉRÉMIE MAPAPA', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('CEDJVENDO', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
         pw.SizedBox(height: 4),
         pw.Center(child: pw.Text((vente['boutiqueNom'] ?? 'Boutique').toString().toUpperCase(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text('FACTURE / PREUVE DE VENTE', style: const pw.TextStyle(fontSize: 10))),
@@ -3441,7 +3407,7 @@ Future<void> afficherRecuVente(BuildContext context, Map<String, dynamic> vente)
         decoration: BoxDecoration(color: couleurFondPalette, borderRadius: BorderRadius.circular(15)),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('JÉRÉMIE MAPAPA', style: TextStyle(color: couleurTextePalette, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+          Text('CEDJVENDO', style: TextStyle(color: couleurTextePalette, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
           Text((vente['boutiqueNom'] ?? 'Boutique').toString().toUpperCase(), style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w800)),
           Text('PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 8, fontWeight: FontWeight.w700)),
           Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider()),
