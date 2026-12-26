@@ -1796,7 +1796,8 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
               // avant de travailler. Le panneau est affiché dès la première
               // ouverture et disparaît une fois les données liées à une boutique.
               if (sessionCloudDisponible() &&
-                  stockage.data['_cloudBoutiqueId'] == null)
+                  (stockage.data['_cloudBoutiqueId'] == null ||
+                      stockage.data['_cloudVersion'] is! num))
                 const SynchronisationCloudPanel(),
               if (!supabaseInitialisee || !sessionCloudDisponible())
                 const GestionBoutiquesLocalesPanel(),
