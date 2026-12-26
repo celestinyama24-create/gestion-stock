@@ -4269,6 +4269,26 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
                 label: Text('Actualiser les boutiques'),
               ),
             ),
+            if (estProprietaireBoutique) ...[
+              SizedBox(height: 12),
+              TextField(
+                controller: boutiqueCtrl,
+                enabled: !chargement,
+                decoration: InputDecoration(
+                  labelText: 'Nom de la nouvelle boutique',
+                  prefixIcon: Icon(Icons.store_mall_directory_outlined),
+                ),
+              ),
+              SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: chargement ? null : _creerBoutique,
+                  icon: Icon(Icons.add_business_rounded),
+                  label: Text('Créer une autre boutique'),
+                ),
+              ),
+            ],
           ],
           if (boutiques.isEmpty) ...[
             Container(
