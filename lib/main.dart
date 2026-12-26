@@ -392,6 +392,7 @@ class Stockage {
       await definirPin(ancienPin, initial: ancienPin == '1234');
     } else {
       data.putIfAbsent('pinInitial', () => false);
+      await sauver(synchroniserCloud: false);
     }
     if (avertissementChargement != null) {
       CloudAutoSync.statut.value = avertissementChargement;
@@ -2152,6 +2153,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
       final nouveaux = <Map<String, dynamic>>[];
       var ignores = 0;
       final baseId = DateTime.now().microsecondsSinceEpoch;
+      final prefixeBoutique = '${stockage.boutiqueLocaleActiveId}_';
 
       for (var i = indexEntetes + 1; i < lignes.length; i++) {
         final ligne = lignes[i];
@@ -2209,7 +2211,9 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
         final coutFc = _nombreExcel(cellule(ligne, 'coutFc'));
         final seuilArticle = _entierExcel(cellule(ligne, 'seuil')) ?? 3;
         nouveaux.add({
-          'id': '${baseId + i}',
+          'id': '${prefixeBoutique}${baseId + i}',
+          'boutiqueId': stockage.boutiqueLocaleActiveId,
+          'boutiqueNom': stockage.nomBoutiqueLocaleActive,
           'groupeId': groupeId,
           'reference': referenceArticle,
           'nom': nomArticle,
@@ -2311,7 +2315,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
     return Scaffold(
       backgroundColor: couleurFondPalette,
       appBar: AppBar(
-        title: Text('Catalogue articles'),
+        title: Text('Catalogue · ${stockage.nomBoutiqueLocaleActive}'),
         actions: [
           IconButton(
             tooltip: 'Importer depuis Excel',
@@ -2579,7 +2583,8 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       message(context, 'Le stock et le seuil doivent être des nombres entiers positifs ou nuls.');
       return;
     }
-    final id = widget.produit?['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString();
+    final id = widget.produit?['id']?.toString() ??
+        '${stockage.boutiqueLocaleActiveId}_${DateTime.now().microsecondsSinceEpoch}';
     var ref = reference.text.trim().toUpperCase();
     if (ref.isEmpty) {
       ref = 'ART-${id.substring(id.length - 5)}';
@@ -2944,7 +2949,7 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
     }
 
     final dateVente = DateTime.now();
-    final idVente = dateVente.microsecondsSinceEpoch.toString();
+    final idVente = '${stockage.boutiqueLocaleActiveId}_${dateVente.microsecondsSinceEpoch}';
     final total = lignes.fold<double>(0, (s, l) => s + (l['montant'] as num).toDouble());
     final vente = <String, dynamic>{
       'id': idVente,
@@ -3013,7 +3018,9 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
           width: double.maxFinite,
           child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('JÉRÉMIE MAPAPA', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, letterSpacing: 1)),
-            Text('BOUTIQUE · PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 9)),
+            Text((vente['boutiqueNom'] ?? stockage.nomBoutiqueLocaleActive).toString().toUpperCase(),
+              style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w800)),
+            Text('PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 9)),
             const Divider(height: 20),
             _ligneRecu('Transaction', '#$numero'),
             _ligneRecu('Date', dateTexte),
@@ -3079,14 +3086,14 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
     final total = totalPanier;
     return Scaffold(
       backgroundColor: couleurFondPalette,
-      appBar: AppBar(title: Text('Nouvelle vente')),
+      appBar: AppBar(title: Text('Vente · ${stockage.nomBoutiqueLocaleActive}')),
       body: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 30), children: [
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(gradient: LinearGradient(colors: [couleurAccentPalette, couleurAccentFoncePalette]), borderRadius: BorderRadius.circular(22)),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ENCAISSEMENT', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+              Text('BOUTIQUE : ${stockage.nomBoutiqueLocaleActive.toUpperCase()}', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.0)),
               SizedBox(height: 7),
               Text('Panier de vente', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
               SizedBox(height: 4),
@@ -3215,6 +3222,7 @@ Future<void> _partagerFactureVente(
       build: (ctx) => [
         pw.Center(child: pw.Text('JÉRÉMIE MAPAPA', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
         pw.SizedBox(height: 4),
+        pw.Center(child: pw.Text((vente['boutiqueNom'] ?? 'Boutique').toString().toUpperCase(), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text('FACTURE / PREUVE DE VENTE', style: const pw.TextStyle(fontSize: 10))),
         pw.Divider(),
         pw.Text('Transaction : #$numero'),
@@ -3289,7 +3297,7 @@ Future<void> _envoyerFactureWhatsApp(
   final dateTexte = '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   final texte = [
     'Bonjour ${(vente['client'] ?? '').toString().trim()},',
-    'Voici votre facture de la boutique JÉRÉMIE MAPAPA.',
+    'Boutique : ${vente['boutiqueNom'] ?? 'Boutique'}',
     'Facture N° #$numero · $dateTexte',
     details,
     'TOTAL : ${montant((vente['montant'] as num).toDouble(), devise)}',
@@ -3329,7 +3337,8 @@ Future<void> afficherRecuVente(BuildContext context, Map<String, dynamic> vente)
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('JÉRÉMIE MAPAPA', style: TextStyle(color: couleurTextePalette, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
-          Text('BOUTIQUE · PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 8, fontWeight: FontWeight.w700)),
+          Text((vente['boutiqueNom'] ?? 'Boutique').toString().toUpperCase(), style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w800)),
+          Text('PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 8, fontWeight: FontWeight.w700)),
           Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider()),
           _ligneRecuArchive('N° transaction', '#$numero'),
           _ligneRecuArchive('Date', dateTexte),
@@ -3431,7 +3440,7 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
     final totalUnites = tous.fold<int>(0, (s, p) => s + (p['stock'] as num).toInt());
     return Scaffold(
       backgroundColor: couleurFondPalette,
-      appBar: AppBar(title: Text('Gestion du stock')),
+      appBar: AppBar(title: Text('Stock · ${stockage.nomBoutiqueLocaleActive}')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
         children: [
@@ -4707,7 +4716,765 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
   Future<void> exporterSauvegarde() async {
     try {
       final maintenant = DateTime.now();
-      final nom = 'jeremie_mapapa_${maintenant.year}${maintenant.month.toString().padLeft(2, '0')}${maintenant.day.toString().padLeft(2, '0')}.json';
+      final nomBoutiqueFichier = stockage.nomBoutiqueLocaleActive
+          .toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_
+      final donneesExportees = Map<String, dynamic>.from(stockage.data)
+        ..remove('pin')
+        ..remove('pinHash')
+        ..remove('pinSalt')
+        ..remove('pinInitial')
+        ..remove('_cloudBoutiqueId')
+        ..remove('_cloudVersion')
+        ..remove('_cloudRole');
+      final chemin = await FilePicker.platform.saveFile(
+        dialogTitle: 'Enregistrer la sauvegarde de la boutique',
+        fileName: nom,
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: Uint8List.fromList(utf8.encode(jsonEncode(donneesExportees))),
+      );
+      if (chemin != null && mounted) message(context, 'Sauvegarde exportée avec succès.');
+    } catch (_) {
+      if (mounted) message(context, 'Échec de l’exportation. Réessaie ou vérifie l’espace disponible.');
+    }
+  }
+
+  Future<void> restaurerSauvegarde() async {
+    if (!verifierDroitEcriture(context)) return;
+    Map<String, dynamic>? donneesAvant;
+    try {
+      final resultat = await FilePicker.platform.pickFiles(
+        dialogTitle: 'Choisir une sauvegarde CedjVendo',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        withData: true,
+      );
+      if (resultat == null || resultat.files.isEmpty) return;
+      final octets = resultat.files.single.bytes;
+      if (octets == null) {
+        if (mounted) message(context, 'Impossible de lire ce fichier.');
+        return;
+      }
+      final contenu = jsonDecode(utf8.decode(octets));
+      if (contenu is Map && contenu['_boutiqueLocaleId'] != null &&
+          contenu['_boutiqueLocaleId'].toString() != stockage.boutiqueLocaleActiveId) {
+        if (mounted) message(context, 'Cette sauvegarde appartient à une autre boutique. Sélectionne la boutique correspondante avant de la restaurer.');
+        return;
+      }
+      if (!sauvegardeValide(contenu)) {
+        if (mounted) message(context, 'Ce fichier n’est pas une sauvegarde valide de CedjVendo.');
+        return;
+      }
+      final confirmer = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Remplacer les données actuelles ?'),
+          content: Text('La restauration remplacera les articles, les ventes et les paramètres présents sur ce téléphone. Fais une sauvegarde actuelle avant de continuer.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Annuler')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Restaurer')),
+          ],
+        ),
+      );
+      if (confirmer != true || !mounted) return;
+      donneesAvant = Map<String, dynamic>.from(stockage.data);
+      stockage.data = Map<String, dynamic>.from(contenu as Map)
+        ..remove('pin')
+        ..remove('pinHash')
+        ..remove('pinSalt')
+        ..remove('pinInitial')
+        ..remove('_cloudBoutiqueId')
+        ..remove('_cloudVersion')
+        ..remove('_cloudRole');
+      stockage.data.putIfAbsent('taux', () => 0.0);
+      stockage._etiqueterDonneesBoutique(stockage.data, stockage.boutiqueLocaleActiveId!);
+      // Une sauvegarde portable ne transporte ni le PIN ni le rattachement cloud.
+      await stockage.definirPin('1234', initial: true);
+      await CloudAutoSync.reinitialiserPourChangementBoutique();
+      activerEcouteCloudGlobal?.call();
+      if (!mounted) return;
+      message(context, 'Sauvegarde restaurée. Le code initial est 1234 : définissez immédiatement un nouveau code.');
+      await changerPin();
+      if (!mounted) return;
+      if (stockage.pinInitial) {
+        Navigator.pop(context);
+        return;
+      }
+      setState(() {});
+    } catch (_) {
+      if (donneesAvant != null) stockage.data = donneesAvant;
+      if (mounted) message(context, 'Restauration impossible : fichier illisible ou endommagé. Les données précédentes ont été conservées.');
+    }
+  }
+
+  Future<void> supprimerDepense(Map<String, dynamic> depense) async {
+    if (!verifierDroitEcriture(context)) return;
+    final index = (stockage.data['depenses'] as List).indexOf(depense);
+    if (index < 0) return;
+    (stockage.data['depenses'] as List).removeAt(index);
+    try {
+      await stockage.sauver();
+    } catch (_) {
+      (stockage.data['depenses'] as List).insert(index, depense);
+      if (mounted) message(context, 'Suppression impossible : la dépense a été conservée.');
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> ajouterDepense() async {
+    if (!verifierDroitEcriture(context)) return;
+    final libelleCtrl = TextEditingController();
+    final montantCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    String categorie = 'Transport';
+    String monnaie = 'USD';
+    final resultat = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, rafraichir) => AlertDialog(
+        title: Text('Nouvelle dépense'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: libelleCtrl, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(labelText: 'Motif de la dépense')),
+          SizedBox(height: 10),
+          DropdownButtonFormField<String>(initialValue: categorie, decoration: InputDecoration(labelText: 'Catégorie'),
+            items: const ['Transport', 'Loyer', 'Électricité', 'Communication', 'Personnel', 'Entretien', 'Autre'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => rafraichir(() => categorie = v ?? categorie)),
+          SizedBox(height: 10),
+          TextField(controller: montantCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Montant')),
+          SizedBox(height: 10),
+          SegmentedButton<String>(segments: const [ButtonSegment(value: 'USD', label: Text('USD')), ButtonSegment(value: 'FC', label: Text('FC'))],
+            selected: {monnaie}, onSelectionChanged: (v) => rafraichir(() => monnaie = v.first)),
+          SizedBox(height: 10),
+          TextField(controller: noteCtrl, maxLines: 2, decoration: InputDecoration(labelText: 'Note (facultative)')),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Annuler')),
+          ElevatedButton(onPressed: () {
+            final valeur = nombreSaisi(montantCtrl.text);
+            if (libelleCtrl.text.trim().isEmpty || valeur == null || !valeur.isFinite || valeur <= 0) return;
+            Navigator.pop(ctx, {'libelle': libelleCtrl.text.trim(), 'categorie': categorie, 'montant': valeur, 'monnaie': monnaie, 'note': noteCtrl.text.trim()});
+          }, child: Text('Enregistrer'))],
+      )),
+    );
+    libelleCtrl.dispose(); montantCtrl.dispose(); noteCtrl.dispose();
+    if (resultat == null || !mounted) return;
+    final depense = <String, dynamic>{'id': DateTime.now().microsecondsSinceEpoch.toString(), 'date': DateTime.now().toIso8601String(), ...resultat};
+    stockage.data.putIfAbsent('depenses', () => <dynamic>[]);
+    stockage.data['depenses'].add(depense);
+    try {
+      await stockage.sauver();
+    } catch (_) {
+      stockage.data['depenses'].remove(depense);
+      if (mounted) message(context, 'Dépense non enregistrée. Vérifie le stockage puis réessaie.');
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> annulerVente(Map<String, dynamic> vente) async {
+    if (!verifierDroitEcriture(context)) return;
+    if (vente['annulee'] == true) return;
+    final lignes = lignesVente(vente);
+    final stocksAvant = <String, int>{};
+    final quantitesARestituer = <String, int>{};
+    final produitsLies = <String, Map<String, dynamic>>{};
+    for (final ligne in lignes) {
+      final id = ligne['produitId']?.toString();
+      Map<String, dynamic>? produitLie;
+      for (final p in stockage.produits) {
+        if (p['id']?.toString() == id && id != null) { produitLie = p; break; }
+      }
+      if (id == null || produitLie == null) {
+        message(context, 'Annulation impossible : un article de cette transaction est introuvable.');
+        return;
+      }
+      if (ligne['quantite'] is! num || (ligne['quantite'] as num) <= 0 ||
+          (ligne['quantite'] as num) % 1 != 0) {
+        message(context, 'Annulation impossible : quantité historique invalide.');
+        return;
+      }
+      produitsLies[id] = produitLie;
+      stocksAvant.putIfAbsent(id, () => (produitLie!['stock'] as num).toInt());
+      quantitesARestituer.update(
+        id,
+        (ancienne) => ancienne + (ligne['quantite'] as num).toInt(),
+        ifAbsent: () => (ligne['quantite'] as num).toInt(),
+      );
+    }
+    final confirmer = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Annuler cette vente ?'),
+        content: Text('Le montant sera retiré des rapports et la quantité sera remise en stock.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Conserver')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Confirmer l’annulation')),
+        ],
+      ),
+    );
+    if (confirmer != true || !mounted) return;
+    for (final entree in quantitesARestituer.entries) {
+      produitsLies[entree.key]!['stock'] = stocksAvant[entree.key]! + entree.value;
+    }
+    vente['annulee'] = true;
+    try {
+      await stockage.sauver();
+    } catch (_) {
+      for (final e in stocksAvant.entries) {
+        produitsLies[e.key]!['stock'] = e.value;
+      }
+      vente['annulee'] = false;
+      if (mounted) message(context, 'Annulation impossible : les données n’ont pas pu être sauvegardées.');
+      return;
+    }
+    if (mounted) setState(() {});
+    if (mounted) message(context, 'Transaction annulée et toutes les quantités remises en stock.');
+  }
+
+  Future<void> supprimerVente(Map<String, dynamic> vente) async {
+    if (!verifierDroitEcriture(context)) return;
+    final index = stockage.ventes.indexOf(vente);
+    if (index < 0) return;
+
+    final stocksAvant = <String, int>{};
+    final produitsLies = <String, Map<String, dynamic>>{};
+    final quantitesARestituer = <String, int>{};
+
+    // Une vente active doit restituer les quantités avant sa suppression.
+    // Une vente déjà annulée a déjà restitué son stock : ne rien ajouter.
+    if (vente['annulee'] != true) {
+      for (final ligne in lignesVente(vente)) {
+        final id = ligne['produitId']?.toString();
+        if (id == null || id.isEmpty || ligne['quantite'] is! num ||
+            (ligne['quantite'] as num) <= 0 ||
+            (ligne['quantite'] as num) % 1 != 0) {
+          message(context, 'Suppression impossible : les détails de cette vente ne permettent pas de corriger le stock en sécurité.');
+          return;
+        }
+        Map<String, dynamic>? produit;
+        for (final p in stockage.produits) {
+          if (p['id']?.toString() == id) {
+            produit = p;
+            break;
+          }
+        }
+        if (produit == null || produit['stock'] is! num) {
+          message(context, 'Suppression impossible : un article lié à cette vente est introuvable.');
+          return;
+        }
+        produitsLies[id] = produit;
+        stocksAvant.putIfAbsent(id, () => (produit!['stock'] as num).toInt());
+        quantitesARestituer.update(
+          id,
+          (ancienne) => ancienne + (ligne['quantite'] as num).toInt(),
+          ifAbsent: () => (ligne['quantite'] as num).toInt(),
+        );
+      }
+    }
+
+    final confirmer = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Supprimer définitivement cette vente ?'),
+        content: Text(vente['annulee'] == true
+            ? 'Cette vente sera retirée définitivement de l’historique et des rapports. Le stock ne changera pas, car il a déjà été restitué lors de l’annulation.'
+            : 'Cette vente sera retirée définitivement de l’historique et des rapports. Les quantités vendues seront automatiquement remises en stock.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Garder la vente')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: kRouge),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Supprimer définitivement'),
+          ),
+        ],
+      ),
+    );
+    if (confirmer != true || !mounted) return;
+
+    for (final entree in quantitesARestituer.entries) {
+      produitsLies[entree.key]!['stock'] =
+          stocksAvant[entree.key]! + entree.value;
+    }
+    stockage.ventes.removeAt(index);
+    try {
+      await stockage.sauver();
+    } catch (_) {
+      stockage.ventes.insert(index, vente);
+      for (final entree in stocksAvant.entries) {
+        produitsLies[entree.key]!['stock'] = entree.value;
+      }
+      if (mounted) {
+        message(context, 'Suppression impossible : la vente a été conservée et le stock n’a pas changé.');
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {});
+      message(context, 'Vente supprimée de l’historique.');
+    }
+  }
+
+  Future<void> enregistrerTaux() async {
+    if (!verifierDroitEcriture(context)) return;
+    final nouveauTaux = nombreSaisi(tauxCtrl.text);
+    if (nouveauTaux == null || !nouveauTaux.isFinite || nouveauTaux <= 0) {
+      message(context, 'Le taux doit être un nombre strictement supérieur à zéro.');
+      return;
+    }
+    final ancienTaux = stockage.taux;
+    stockage.taux = nouveauTaux;
+    try {
+      await stockage.sauver();
+    } catch (_) {
+      stockage.taux = ancienTaux;
+      if (mounted) message(context, 'Le taux n’a pas pu être sauvegardé. L’ancienne valeur est conservée.');
+      return;
+    }
+    if (mounted) {
+      message(context, 'Taux enregistré.');
+      setState(() {});
+    }
+  }
+
+  void retourAccueil() {
+    Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (_, animation, secondaryAnimation) => const AccueilScreen(),
+        transitionDuration: const Duration(milliseconds: 280),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final courbe = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+          return FadeTransition(opacity: courbe, child: child);
+        },
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    pinCtrl.dispose();
+    tauxCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!deverrouille) {
+      return Scaffold(
+        backgroundColor: couleurFondPalette,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: 'Retour à l’accueil',
+            icon: Icon(Icons.arrow_back_rounded),
+            onPressed: retourAccueil,
+          ),
+          title: Text('Rapports'),
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Card(
+                elevation: 2,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: couleurFondPalette,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Icon(Icons.lock_outline_rounded, size: 34, color: couleurAccentPalette),
+                      ),
+                      SizedBox(height: 18),
+                      Text('Espace propriétaire',
+                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: couleurAccentFoncePalette)),
+                      SizedBox(height: 8),
+                      Text('Entrez votre code PIN pour consulter les rapports et les paramètres.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: Color(0xFF667782))),
+                      SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: authentificationEnCours ? null : ouvrirParEmpreinte,
+                          icon: authentificationEnCours
+                              ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : Icon(Icons.fingerprint_rounded),
+                          label: Text('Accéder avec l’empreinte digitale'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: couleurAccentFoncePalette,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 14),
+                      Text('Ou utiliser votre code PIN', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 12)),
+                      SizedBox(height: 10),
+                      TextField(
+                        controller: pinCtrl,
+                        obscureText: true,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => ouvrirRapports(),
+                        decoration: InputDecoration(
+                          labelText: 'Code PIN',
+                          prefixIcon: Icon(Icons.password_rounded),
+                          errorText: pinIncorrect ? 'Code incorrect. Réessayez.' : null,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                      ),
+                      SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: ouvrirRapports,
+                          icon: Icon(Icons.lock_open_rounded),
+                          label: Text('Accéder aux rapports'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: couleurAccentPalette,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: navigationBoutique(context, 5),
+      );
+    }
+    final maintenant = DateTime.now();
+    final aujourdhui = ventesDuJour();
+    final semaine = stockage.ventes
+        .where((v) => v['annulee'] != true && estDansLesSeptDerniersJours(DateTime.parse(v['date']), maintenant))
+        .toList();
+    final historique = [...stockage.ventes]..sort((a, b) => b['date'].compareTo(a['date']));
+    final depenses = (stockage.data['depenses'] as List? ?? []).cast<Map<String, dynamic>>();
+    final depensesPeriode = depenses.where((d) => estDansLesSeptDerniersJours(DateTime.parse(d['date']), maintenant)).toList();
+
+    return Scaffold(
+      backgroundColor: couleurFondPalette,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Retour à l’accueil',
+          icon: Icon(Icons.arrow_back_rounded),
+          onPressed: retourAccueil,
+        ),
+        title: Text('Rapports & gestion'),
+        actions: [
+          IconButton(icon: Icon(Icons.lock_reset_rounded), tooltip: 'Changer le code', onPressed: changerPin),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [couleurAccentPalette, couleurAccentFoncePalette],
+                begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('ESPACE PROPRIÉTAIRE', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                SizedBox(height: 7),
+                Text('Vue d’ensemble', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                SizedBox(height: 4),
+                Text('CedjVendo · Données de la boutique', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              ])),
+              Icon(Icons.query_stats_rounded, color: couleurAccentPalette, size: 38),
+            ]),
+          ),
+          if (estInviteLectureSeule)
+            carte(child: Row(children: [
+              Icon(Icons.visibility_outlined, color: couleurAccentFoncePalette),
+              SizedBox(width: 9),
+              Expanded(child: Text('MODE INVITÉ · CONSULTATION SEULEMENT. Les données de la boutique ne peuvent pas être modifiées depuis ce compte.', style: TextStyle(color: Color(0xFF79512C), fontSize: 11, fontWeight: FontWeight.w700))),
+            ])),
+          SizedBox(height: 17),
+          Text('PERFORMANCE COMMERCIALE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+          SizedBox(height: 5),
+          _resume('Aujourd’hui', aujourdhui, couleurAccentPalette),
+          _resume('7 derniers jours', semaine, const Color(0xFF3D665F)),
+          _margeBrute('Marge brute · 7 derniers jours', semaine, depensesPeriode),
+          _sectionDepenses(depensesPeriode),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 5),
+            child: Row(children: [
+              Expanded(child: Text('Taux de change', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900))),
+              pastille('USD / FC', couleurAccentFoncePalette),
+            ]),
+          ),
+          carte(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Combien de francs congolais pour 1 dollar ?', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11)),
+            SizedBox(height: 11),
+            TextField(
+              controller: tauxCtrl,
+              readOnly: estInviteLectureSeule,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'Taux (FC pour 1 USD)', prefixIcon: Icon(Icons.currency_exchange_rounded)),
+            ),
+            SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: ElevatedButton.icon(
+              onPressed: estInviteLectureSeule ? null : enregistrerTaux,
+              icon: Icon(Icons.save_outlined),
+              label: Text('Enregistrer le taux'),
+            )),
+          ])),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 5),
+            child: Text('Synchronisation', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900)),
+          ),
+          const SynchronisationCloudPanel(),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 5),
+            child: Text('Protection des données', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900)),
+          ),
+          carte(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 40, height: 40, decoration: BoxDecoration(color: couleurAccentPalette.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(13)),
+                child: Icon(Icons.shield_outlined, color: couleurAccentFoncePalette)),
+              SizedBox(width: 11),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Sauvegarde et restauration', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, fontSize: 13)),
+                SizedBox(height: 3),
+                Text('Conservez ou transférez vos données en toute sécurité.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+              ])),
+            ]),
+            SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(onPressed: exporterSauvegarde, icon: Icon(Icons.download_rounded), label: Text('Exporter'))),
+              SizedBox(width: 9),
+              Expanded(child: ElevatedButton.icon(onPressed: estInviteLectureSeule ? null : restaurerSauvegarde, icon: Icon(Icons.restore_rounded), label: Text('Restaurer'))),
+            ]),
+            SizedBox(height: 7),
+            OutlinedButton.icon(
+              onPressed: estInviteLectureSeule ? null : restaurerCopieAutomatique,
+              icon: Icon(Icons.history_rounded),
+              label: Text('Restaurer la copie automatique'),
+            ),
+            SizedBox(height: 7),
+            Text('Une copie locale de la dernière version valide est conservée automatiquement. Le code PIN n’est jamais inclus dans les fichiers exportés.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+          ])),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 5),
+            child: Text('Notifications', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900)),
+          ),
+          carte(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.notifications_active_outlined, color: couleurAccentFoncePalette, size: 25),
+              SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Rappel quotidien', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, fontSize: 13)),
+                SizedBox(height: 3),
+                Text('Un rappel à 19 h pour vérifier les ventes et le stock.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+              ])),
+              Switch(value: notificationsActives, onChanged: modifierNotifications),
+            ]),
+            SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: testerNotification,
+              icon: Icon(Icons.notifications_rounded),
+              label: Text('Tester une notification immédiate'),
+            )),
+            SizedBox(height: 7),
+            SizedBox(width: double.infinity, child: TextButton.icon(
+              onPressed: testerRappelProgramme,
+              icon: Icon(Icons.schedule_rounded),
+              label: Text('Tester un rappel programmé (1 min)'),
+            )),
+          ])),
+          Padding(
+            padding: const EdgeInsets.only(top: 18, bottom: 6),
+            child: Row(children: [
+              Expanded(child: Text('Historique des ventes', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900))),
+              Text('${historique.length} opération(s)', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          if (historique.isEmpty)
+            carte(child: Padding(padding: EdgeInsets.all(12),
+              child: Text('Aucune vente enregistrée pour le moment.', textAlign: TextAlign.center,
+                style: TextStyle(color: couleurTexteSecondairePalette))))
+          else
+            for (final v in historique.take(100))
+              carte(child: Row(children: [
+                Container(width: 40, height: 40,
+                  decoration: BoxDecoration(color: (v['annulee'] == true ? kRouge : const Color(0xFF3D806B)).withValues(alpha: 0.10), borderRadius: BorderRadius.circular(13)),
+                  child: Icon(v['annulee'] == true ? Icons.receipt_long_outlined : Icons.check_circle_outline_rounded,
+                    color: v['annulee'] == true ? kRouge : const Color(0xFF3D806B), size: 20)),
+                SizedBox(width: 11),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(v['lignes'] is List
+                      ? '${(v['lignes'] as List).length} article(s) · ${v['quantite']} unité(s)'
+                      : '${v['quantite']} × ${v['produit']}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w800, fontSize: 12)),
+                  SizedBox(height: 3),
+                  Text('${_dateCourte(DateTime.parse(v['date']))} · ${v['vendeur']}${(v['client'] ?? '').toString().isEmpty ? '' : ' · ${v['client']}'}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+                  if (v['annulee'] == true) Padding(padding: const EdgeInsets.only(top: 4), child: pastille('Vente annulée', kRouge)),
+                ])),
+                SizedBox(width: 8),
+                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  IconButton(tooltip: 'Afficher le reçu', visualDensity: VisualDensity.compact,
+                    onPressed: () => afficherRecuVente(context, v),
+                    icon: Icon(Icons.receipt_long_rounded, color: couleurAccentPalette, size: 19)),
+                  Text(_prix(v['montant'], v['monnaie']),
+                    style: TextStyle(color: v['annulee'] == true ? kRouge : const Color(0xFF3D806B), fontWeight: FontWeight.w900, fontSize: 12)),
+                  if (v['annulee'] != true && (v['produitId'] != null || v['lignes'] is List))
+                    IconButton(
+                      tooltip: 'Annuler la vente',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: estInviteLectureSeule ? null : () => annulerVente(v),
+                      icon: Icon(Icons.undo_rounded, color: kRouge, size: 19),
+                    ),
+                  IconButton(
+                    tooltip: 'Supprimer définitivement la vente',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: estInviteLectureSeule ? null : () => supprimerVente(v),
+                    icon: Icon(Icons.delete_outline_rounded, color: kRouge, size: 19),
+                  ),
+                ]),
+              ])),
+        ],
+      ),
+      bottomNavigationBar: navigationBoutique(context, 4),
+    );
+  }
+
+  Widget _sectionDepenses(List<Map<String, dynamic>> depenses) {
+    final usd = totalDepensesMonnaie(depenses, 'USD');
+    final fc = totalDepensesMonnaie(depenses, 'FC');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(top: 15, bottom: 7), child: Row(children: [
+        Expanded(child: Text('Dépenses · 7 derniers jours', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900))),
+        IconButton(onPressed: estInviteLectureSeule ? null : ajouterDepense, tooltip: 'Ajouter une dépense', icon: Icon(Icons.add_circle_rounded, color: couleurAccentPalette)),
+      ])),
+      carte(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: Text(montant(usd, 'USD'), style: TextStyle(color: couleurAccentPalette, fontSize: 18, fontWeight: FontWeight.w900))), Expanded(child: Text(montant(fc, 'FC'), textAlign: TextAlign.end, style: TextStyle(color: couleurAccentPalette, fontSize: 18, fontWeight: FontWeight.w900)))]),
+        SizedBox(height: 4),
+        Text('Total des charges enregistrées, par devise.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+        Align(alignment: Alignment.centerRight, child: TextButton(
+          onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const DepensesScreen())),
+          child: Text('Voir l’historique complet'),
+        )),
+        if (depenses.isEmpty) Padding(padding: EdgeInsets.only(top: 10), child: Text('Aucune dépense sur cette période.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11)))
+        else ...depenses.take(8).map((d) => Padding(padding: const EdgeInsets.only(top: 9), child: Row(children: [
+          Expanded(child: Text('${d['libelle']} · ${d['categorie']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: couleurTextePalette, fontSize: 11, fontWeight: FontWeight.w600))),
+          Text(montant((d['montant'] as num).toDouble(), d['monnaie']), style: TextStyle(color: couleurAccentFoncePalette, fontSize: 11, fontWeight: FontWeight.w800)),
+          IconButton(tooltip: 'Supprimer cette dépense', visualDensity: VisualDensity.compact, onPressed: estInviteLectureSeule ? null : () => supprimerDepense(d), icon: Icon(Icons.delete_outline_rounded, color: kRouge, size: 18)),
+        ]))),
+      ])),
+    ]);
+  }
+
+  Widget _margeBrute(String titre, List<Map<String, dynamic>> ventes, List<Map<String, dynamic>> depenses) {
+    final usd = beneficeBrutMonnaie(ventes, 'USD');
+    final fc = beneficeBrutMonnaie(ventes, 'FC');
+    final netUsd = usd == null ? null : usd - totalDepensesMonnaie(depenses, 'USD');
+    final netFc = fc == null ? null : fc - totalDepensesMonnaie(depenses, 'FC');
+    final incomplet = usd == null || fc == null;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19), border: Border.all(color: couleurBordurePalette)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Icon(Icons.trending_up_rounded, color: Color(0xFF3D806B)), SizedBox(width: 8), Expanded(child: Text(titre, style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, fontSize: 14)))]),
+        SizedBox(height: 6),
+        if (incomplet) Text('Marge non disponible : complète le coût d’achat des articles vendus avant cette période.', style: TextStyle(color: couleurAccentFoncePalette, fontSize: 11))
+        else ...[
+          Row(children: [Expanded(child: Text(montant(usd, 'USD'), style: TextStyle(color: Color(0xFF3D806B), fontSize: 19, fontWeight: FontWeight.w900))), Expanded(child: Text(montant(fc, 'FC'), textAlign: TextAlign.end, style: TextStyle(color: Color(0xFF3D806B), fontSize: 18, fontWeight: FontWeight.w900)))]),
+          SizedBox(height: 10),
+          Text('BÉNÉFICE NET ESTIMÉ APRÈS DÉPENSES', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+          SizedBox(height: 4),
+          Row(children: [Expanded(child: Text(montant(netUsd!, 'USD'), style: TextStyle(color: netUsd >= 0 ? const Color(0xFF3D806B) : kRouge, fontSize: 17, fontWeight: FontWeight.w900))), Expanded(child: Text(montant(netFc!, 'FC'), textAlign: TextAlign.end, style: TextStyle(color: netFc >= 0 ? const Color(0xFF3D806B) : kRouge, fontSize: 17, fontWeight: FontWeight.w900)))]),
+        ],
+        SizedBox(height: 5),
+        Text('Marge brute = ventes moins coût d’achat. Bénéfice net estimé = marge brute moins dépenses saisies.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+      ]),
+    );
+  }
+
+  Widget _resume(String titre, List<Map<String, dynamic>> ventes, Color couleur) {
+    final usd = totalMonnaie(ventes, 'USD');
+    final fc = totalMonnaie(ventes, 'FC');
+    final taux = stockage.taux;
+    final equivUsd = taux > 0 ? usd + fc / taux : null;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [couleur, couleurAccentFoncePalette],
+          begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(21),
+        boxShadow: const [BoxShadow(color: Color(0x124A382F), blurRadius: 14, offset: Offset(0, 6))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.insights_rounded, color: couleurAccentPalette, size: 18),
+          SizedBox(width: 8),
+          Expanded(child: Text(titre.toUpperCase(),
+            style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.1))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(20)),
+            child: Text('${ventes.length} vente(s)', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700))),
+        ]),
+        SizedBox(height: 17),
+        Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('EN DOLLARS (USD)', style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.7)),
+            SizedBox(height: 5),
+            Text(montant(usd, 'USD'), style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+          ])),
+          Container(width: 1, height: 42, color: Colors.white24),
+          SizedBox(width: 15),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('EN FRANCS (FC)', style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.7)),
+            SizedBox(height: 5),
+            Text(montant(fc, 'FC'), style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+          ])),
+        ]),
+        if (equivUsd != null) ...[
+          Padding(padding: EdgeInsets.symmetric(vertical: 13), child: Divider(color: Colors.white24, height: 1)),
+          Row(children: [
+            Expanded(child: Text('Équivalent estimé au taux enregistré', style: TextStyle(color: Colors.white70, fontSize: 10))),
+            Text(montant(equivUsd, 'USD'), style: TextStyle(color: couleurAccentPalette, fontSize: 13, fontWeight: FontWeight.w900)),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  String _dateCourte(DateTime d) {
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    final j = d.day.toString().padLeft(2, '0');
+    final mo = d.month.toString().padLeft(2, '0');
+    return '$j/$mo $h:$m';
+  }
+}
+
+// Build de validation du 24/12/2026 : corrections boutiques et permissions incluses.
+), '');
+      final nom = 'cedjvendo_${nomBoutiqueFichier}_${maintenant.year}${maintenant.month.toString().padLeft(2, '0')}${maintenant.day.toString().padLeft(2, '0')}.json';
       final donneesExportees = Map<String, dynamic>.from(stockage.data)
         ..remove('pin')
         ..remove('pinHash')
