@@ -3,6 +3,7 @@ name: Contrôles qualité Dart (sans APK)
 on:
   push:
     branches:
+      - main
       - premium/commercial-readiness
   workflow_dispatch:
 
