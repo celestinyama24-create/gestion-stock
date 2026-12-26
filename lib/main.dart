@@ -3933,8 +3933,13 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
       stockage.data.remove('_cloudVersion');
     }
     if (selection.isNotEmpty) {
-      stockage.data['_cloudBoutiqueId'] = selection['boutique_id'];
+      // Ne jamais associer les données locales à une autre boutique avant
+      // une importation explicite : cela évite d'écraser son stock par erreur.
       stockage.data['_cloudRole'] = selection['role'];
+      if (stockage.data['_cloudBoutiqueId']?.toString() != nouvelleBoutiqueId) {
+        stockage.data.remove('_cloudBoutiqueId');
+        stockage.data.remove('_cloudVersion');
+      }
     } else {
       stockage.data.remove('_cloudRole');
       stockage.data.remove('_cloudBoutiqueId');
@@ -3945,23 +3950,32 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
   }
 
   Future<void> _creerBoutique() => _executer(() async {
+    final premiereBoutique = boutiques.isEmpty;
     final id = await CloudSyncService.instance.creerBoutique(boutiqueCtrl.text);
     final distant = await CloudSyncService.instance.lireInstantane(id);
-    final ecriture = await CloudSyncService.instance.enregistrerInstantane(
-      boutiqueId: id,
-      donnees: Map<String, dynamic>.from(stockage.data),
-      versionAttendue: distant.version,
-    );
-    if (!ecriture.saved) {
-      throw StateError('Conflit inattendu lors de la création de la boutique.');
+
+    // Seule la toute première boutique peut récupérer les données historiques
+    // du téléphone. Les suivantes restent vides et totalement indépendantes.
+    if (premiereBoutique) {
+      final ecriture = await CloudSyncService.instance.enregistrerInstantane(
+        boutiqueId: id,
+        donnees: Map<String, dynamic>.from(stockage.data),
+        versionAttendue: distant.version,
+      );
+      if (!ecriture.saved) {
+        throw StateError('Conflit inattendu lors de la création de la boutique.');
+      }
+      stockage.data['_cloudBoutiqueId'] = id;
+      stockage.data['_cloudVersion'] = ecriture.version;
+      await stockage.sauver(synchroniserCloud: false);
     }
-    stockage.data['_cloudBoutiqueId'] = id;
-    stockage.data['_cloudVersion'] = ecriture.version;
-    await stockage.sauver(synchroniserCloud: false);
+
     await _chargerBoutiques();
     if (mounted) setState(() {
       boutiqueId = id;
-      statut = 'Boutique créée. Les données présentes sur ce téléphone ont été copiées dans le cloud.';
+      statut = premiereBoutique
+          ? 'Boutique créée. Les données historiques de ce téléphone ont été copiées dans le cloud.'
+          : 'Nouvelle boutique créée avec un stock vide. Ses données sont indépendantes des autres boutiques ; importe-la avant de l’utiliser sur cet appareil.';
     });
   });
 
