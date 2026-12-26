@@ -201,6 +201,13 @@ class Stockage {
         p['boutiqueNom'] = nom;
       }
     }
+    final depenses = cible['depenses'];
+    if (depenses is List) {
+      for (final d in depenses.whereType<Map>()) {
+        d['boutiqueId'] = id;
+        d['boutiqueNom'] = nom;
+      }
+    }
     final ventes = cible['ventes'];
     if (ventes is List) {
       for (final v in ventes.whereType<Map>()) {
@@ -2852,7 +2859,11 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
 
   Map<String, dynamic>? _produit(String id) {
     for (final p in stockage.produits) {
-      if (p['id']?.toString() == id) return p;
+      if (p['id']?.toString() == id &&
+          (p['boutiqueId'] == null ||
+              p['boutiqueId'].toString() == stockage.boutiqueLocaleActiveId)) {
+        return p;
+      }
     }
     return null;
   }
@@ -4862,7 +4873,13 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
     );
     libelleCtrl.dispose(); montantCtrl.dispose(); noteCtrl.dispose();
     if (resultat == null || !mounted) return;
-    final depense = <String, dynamic>{'id': DateTime.now().microsecondsSinceEpoch.toString(), 'date': DateTime.now().toIso8601String(), ...resultat};
+    final depense = <String, dynamic>{
+      'id': '${stockage.boutiqueLocaleActiveId}_${DateTime.now().microsecondsSinceEpoch}',
+      'boutiqueId': stockage.boutiqueLocaleActiveId,
+      'boutiqueNom': stockage.nomBoutiqueLocaleActive,
+      'date': DateTime.now().toIso8601String(),
+      ...resultat,
+    };
     stockage.data.putIfAbsent('depenses', () => <dynamic>[]);
     stockage.data['depenses'].add(depense);
     try {
