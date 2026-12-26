@@ -239,7 +239,7 @@ class Stockage {
       Map<String, dynamic> nouvellesDonnees = {};
       if (brut != null) {
         final valeur = jsonDecode(brut);
-        if (valeur is! Map || !sauvegardeValide(valeur)) {
+        if (valeur is! Map || valeur['produits'] is! List || valeur['ventes'] is! List || (valeur['depenses'] != null && valeur['depenses'] is! List)) {
           throw const FormatException('Les données de cette boutique sont invalides.');
         }
         nouvellesDonnees = Map<String, dynamic>.from(valeur);
@@ -293,6 +293,10 @@ class Stockage {
       final ancien = prefs.getString(_cleHistorique);
       if (ancien != null && !await prefs.setString('cedjvendo_boutique_${id}_donnees', ancien)) {
         throw StateError('Impossible de migrer les données existantes.');
+      }
+      final ancienneCopie = prefs.getString(_cleCopieHistorique);
+      if (ancienneCopie != null) {
+        await prefs.setString('cedjvendo_boutique_${id}_copie', ancienneCopie);
       }
       boutiquesLocales = [{'id': id, 'nom': 'Ma boutique', 'creeLe': DateTime.now().toIso8601String()}];
       await _sauverRegistre(prefs);
@@ -3568,7 +3572,7 @@ class _GestionBoutiquesLocalesPanelState extends State<GestionBoutiquesLocalesPa
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Mes boutiques', style: TextStyle(color: couleurTextePalette, fontSize: 14, fontWeight: FontWeight.w900)),
-            Text('\${boutiques.length} espace(s) indépendant(s)', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+            Text('${boutiques.length} espace(s) indépendant(s)', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
           ])),
           IconButton(
             tooltip: 'Ajouter une boutique',
