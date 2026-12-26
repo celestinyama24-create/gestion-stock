@@ -1,9 +1,10 @@
 name: Construire l'APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
@@ -12,21 +13,53 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: 3.50.4
       - name: Préparer le projet Android
-        run: flutter create . --project-name babouches_sacs --platforms android
-      - name: Configurer le SDK Android
         run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
-          elif [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
-          else
-            echo 'Fichier Gradle Android introuvable' && exit 1
-          fi
+          flutter create . --project-name babouches_sacs --org com.example --platforms android
+          # local_auth Android needs FragmentActivity for the biometric prompt.
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = list(Path("android/app/src/main").rglob("MainActivity.kt"))
+          if not candidates:
+              raise SystemExit("MainActivity.kt introuvable après flutter create.")
+          path = candidates[0]
+          content = path.read_text()
+          if "FlutterFragmentActivity" not in content:
+              content = content.replace("import io.flutter.embedding.android.FlutterActivity",
+                                        "import io.flutter.embedding.android.FlutterFragmentActivity")
+              content = content.replace("class MainActivity: FlutterActivity()",
+                                        "class MainActivity: FlutterFragmentActivity()")
+              content = content.replace("class MainActivity : FlutterActivity()",
+                                        "class MainActivity : FlutterFragmentActivity()")
+              if "FlutterFragmentActivity" not in content:
+                  raise SystemExit("Impossible de configurer MainActivity pour local_auth.")
+              path.write_text(content)
+          print(f"Biométrie Android configurée dans {path}")
+          PY
+          grep -Eq 'applicationId = "com.example.babouches_sacs"' android/app/build.gradle.kts || { echo "Identifiant Android inattendu : arrêt pour protéger l'installation existante."; exit 1; }
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+          sed -i '/compileOptions {/a\            isCoreLibraryDesugaringEnabled = true' android/app/build.gradle.kts
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          content = path.read_text()
+          dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")'
+          if "coreLibraryDesugaring(" not in content:
+              marker = "dependencies {"
+              if marker in content:
+                  content = content.replace(marker, marker + chr(10) + dependency, 1)
+              else:
+                  content = content.rstrip() + chr(10) * 2 + "dependencies {" + chr(10) + dependency + chr(10) + "}" + chr(10)
+          path.write_text(content)
+          print("\n".join(line for line in content.splitlines() if "dependencies {" in line or "coreLibraryDesugaring(" in line))
+          PY
+          rm -f test/widget_test.dart analysis_options.yaml
       - name: Nom et logo de l'application
         run: |
           sed -i 's/android:label="[^"]*"/android:label="Jérémie Mapapa"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.USE_BIOMETRIC' android/app/src/main/AndroidManifest.xml || \
+            sed -i '/<uses-permission android:name="android.permission.INTERNET" \/>/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
           cat > android/app/src/main/res/drawable/ic_launcher_foreground.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
@@ -52,8 +85,81 @@ jobs:
           </adaptive-icon>
           XML
       - run: flutter pub get
+      - name: Forcer Android API 36 pour les plugins
+        run: |
+          find "$HOME/.pub-cache" -type f \( -name build.gradle -o -name build.gradle.kts \) -path '*/android/*' -print0 |
+            xargs -0 -r sed -i \
+              -e 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' \
+              -e 's/compileSdkVersion = flutter.compileSdkVersion/compileSdkVersion = 36/g' \
+              -e 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' \
+              -e 's/compileSdk flutter.compileSdkVersion/compileSdk 36/g'
+          find "$HOME/.pub-cache" -type f \( -name build.gradle -o -name build.gradle.kts \) -path '*/file_picker-*/android/*' -print0 |
+            xargs -0 -r sed -i \
+              -e 's/compileSdkVersion 34/compileSdkVersion 36/g' \
+              -e 's/compileSdkVersion = 34/compileSdkVersion = 36/g' \
+              -e 's/compileSdk 34/compileSdk 36/g' \
+              -e 's/compileSdk = 34/compileSdk = 36/g'
+          echo "Configuration Gradle file_picker :"
+          grep -R -n -E 'compileSdk|compileSdkVersion' "$HOME/.pub-cache"/hosted/pub.dev/file_picker-*/android 2>/dev/null || true
+      - name: Restaurer la clé de signature persistante
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Secret ANDROID_KEYSTORE_BASE64 manquant}"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+          test -s android/app/release-keystore.jks
+          chmod 600 android/app/release-keystore.jks
+      - name: Configurer la signature release
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle.kts")
+          content = path.read_text()
+          anchor = "    buildTypes {"
+          if anchor not in content:
+              raise SystemExit("Bloc buildTypes introuvable dans build.gradle.kts")
+
+          signing = """    signingConfigs {
+                  create("release") {
+                      storeFile = file("release-keystore.jks")
+                      storeType = "JKS"
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                          ?: error("ANDROID_KEYSTORE_PASSWORD manquant")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                          ?: error("ANDROID_KEY_ALIAS manquant")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                          ?: error("ANDROID_KEY_PASSWORD manquant")
+                  }
+              }
+
+          """
+          content = content.replace(anchor, signing + anchor, 1)
+          debug_signing = 'signingConfig = signingConfigs.getByName("debug")'
+          if debug_signing not in content:
+              raise SystemExit("Signature debug attendue introuvable; arrêt sans build.")
+          content = content.replace(
+              debug_signing,
+              'signingConfig = signingConfigs.getByName("release")',
+              1,
+          )
+          path.write_text(content)
+          PY
+
+      - name: Analyser le code Dart
+        run: flutter analyze --no-fatal-infos
+      - name: Exécuter les tests automatisés
+        run: flutter test
       - name: Construire l'APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release
+      - name: Supprimer la clé du runner
+        if: always()
+        run: rm -f android/app/release-keystore.jks
       - uses: actions/upload-artifact@v4
         with:
           name: babouches-sacs-apk

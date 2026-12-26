@@ -1,0 +1,86 @@
+name: Capture écran Android (émulateur)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-screenshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
+          cache: true
+
+      - name: Préparer le projet Android
+        run: |
+          flutter create . --project-name babouches_sacs --platforms android
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+          sed -i '/compileOptions {/a\            isCoreLibraryDesugaringEnabled = true' android/app/build.gradle.kts
+          sed -i '/^dependencies {/a\    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")' android/app/build.gradle.kts
+          rm -f test/widget_test.dart analysis_options.yaml
+
+      - name: Installer les dépendances
+        run: flutter pub get
+
+      - name: Aligner le compileSdk des plugins
+        run: |
+          find "$HOME/.pub-cache" -type f \( -name build.gradle -o -name build.gradle.kts \) -path '*/android/*' -print0 |
+            xargs -0 -r sed -i \
+              -e 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' \
+              -e 's/compileSdkVersion = flutter.compileSdkVersion/compileSdkVersion = 36/g' \
+              -e 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' \
+              -e 's/compileSdk flutter.compileSdkVersion/compileSdk 36/g'
+          find "$HOME/.pub-cache" -type f \( -name build.gradle -o -name build.gradle.kts \) -path '*/file_picker-*/android/*' -print0 |
+            xargs -0 -r sed -i \
+              -e 's/compileSdkVersion 34/compileSdkVersion 36/g' \
+              -e 's/compileSdkVersion = 34/compileSdkVersion = 36/g' \
+              -e 's/compileSdk 34/compileSdk 36/g' \
+              -e 's/compileSdk = 34/compileSdk = 36/g'
+
+      - name: Vérifier le code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Construire l'APK de test
+        run: flutter build apk --debug
+
+      - name: Démarrer un émulateur Android et capturer l'écran
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            set -e
+            mkdir -p artifacts
+            APK="build/app/outputs/flutter-apk/app-debug.apk"
+            PACKAGE="$(grep -E '^applicationId' android/app/build.gradle | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+            if [ -z "$PACKAGE" ]; then
+              PACKAGE="com.example.babouches_sacs"
+            fi
+            adb install "$APK"
+            adb shell monkey -p "$PACKAGE" 1
+            sleep 30
+            adb shell screencap -p /sdcard/gg-mapapa-dashboard.png
+            adb pull /sdcard/gg-mapapa-dashboard.png artifacts/gg-mapapa-dashboard.png
+            adb shell dumpsys activity activities > artifacts/android-activities.txt
+            test -s artifacts/gg-mapapa-dashboard.png
+
+      - name: Publier la capture pour inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: gg-mapapa-emulator-screenshot
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
