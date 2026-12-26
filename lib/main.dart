@@ -700,17 +700,16 @@ String libelleArticle(Map<String, dynamic> p) {
   final prefixe = ref.isEmpty ? '' : '[$ref] ';
   final marque = (p['marque'] ?? '').toString().trim();
   final nomComplet = marque.isEmpty ? p['nom'] : '${p['nom']} · $marque';
-  final details = [p['taille'], p['couleur']].where((e) => e != null && e.toString().isNotEmpty).join(' · ');
+  final modele = (p['modele'] ?? p['taille'] ?? '').toString().trim();
+  final details = modele;
   final suite = details.isEmpty ? '' : ' · $details';
   return '$prefixe$nomComplet$suite · ${montant((p['prixUsd'] as num).toDouble(), 'USD')} / ${montant((p['prixFc'] as num).toDouble(), 'FC')}';
 }
 
 String detailsVariante(Map<String, dynamic> p) {
   final details = <String>[];
-  final taille = (p['taille'] ?? '').toString().trim();
-  final couleur = (p['couleur'] ?? '').toString().trim();
-  if (taille.isNotEmpty) details.add('Pointure $taille');
-  if (couleur.isNotEmpty) details.add(couleur);
+  final modele = (p['modele'] ?? p['taille'] ?? '').toString().trim();
+  if (modele.isNotEmpty) details.add('Modèle $modele');
   return details.isEmpty ? 'Variante non précisée' : details.join(' · ');
 }
 
@@ -2314,16 +2313,13 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
   final reference = TextEditingController();
   final nom = TextEditingController();
   final marque = TextEditingController();
-  final taille = TextEditingController();
-  final couleur = TextEditingController();
+  final modele = TextEditingController();
   final prixUsd = TextEditingController();
   final prixFc = TextEditingController();
   final coutUsd = TextEditingController();
   final coutFc = TextEditingController();
   final stock = TextEditingController(text: '0');
   final seuil = TextEditingController(text: '3');
-  final List<TextEditingController> pointuresAdditionnelles = [];
-  final List<TextEditingController> stocksAdditionnels = [];
   String type = typesArticle.first;
   String devisePrix = 'USD';
   String deviseCout = 'USD';
@@ -2338,8 +2334,7 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       reference.text = (p['reference'] ?? '').toString();
       nom.text = (p['nom'] ?? '').toString();
       marque.text = (p['marque'] ?? '').toString();
-      taille.text = (p['taille'] ?? '').toString();
-      couleur.text = (p['couleur'] ?? '').toString();
+      modele.text = (p['modele'] ?? p['taille'] ?? '').toString();
       prixUsd.text = (p['prixUsd'] ?? '').toString();
       prixFc.text = (p['prixFc'] ?? '').toString();
       coutUsd.text = (p['coutUsd'] ?? '').toString();
@@ -2389,20 +2384,6 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
     }
   }
 
-  void ajouterPointure() {
-    setState(() {
-      pointuresAdditionnelles.add(TextEditingController());
-      stocksAdditionnels.add(TextEditingController(text: '0'));
-    });
-  }
-
-  void retirerPointure(int index) {
-    setState(() {
-      pointuresAdditionnelles.removeAt(index).dispose();
-      stocksAdditionnels.removeAt(index).dispose();
-    });
-  }
-
   Future<void> prendrePhoto() async {
     try {
       final image = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 600, imageQuality: 70);
@@ -2441,15 +2422,6 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       message(context, 'Le stock et le seuil doivent être des nombres entiers positifs ou nuls.');
       return;
     }
-    final tailles = <String>[taille.text.trim(), ...pointuresAdditionnelles.map((c) => c.text.trim())];
-    final stocksVariantes = <int>[quantiteStock, ...stocksAdditionnels.map((c) => entierSaisi(c.text) ?? -1)];
-    if ((pointuresAdditionnelles.isNotEmpty && taille.text.trim().isEmpty) ||
-        pointuresAdditionnelles.any((c) => c.text.trim().isEmpty) ||
-        stocksVariantes.any((v) => v < 0) ||
-        tailles.map((v) => v.toLowerCase()).toSet().length != tailles.length) {
-      message(context, 'Chaque pointure doit être renseignée une seule fois avec un stock entier positif ou nul.');
-      return;
-    }
     final id = widget.produit?['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString();
     var ref = reference.text.trim().toUpperCase();
     if (ref.isEmpty) {
@@ -2460,50 +2432,22 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
       return;
     }
     final groupeId = widget.produit?['groupeId']?.toString() ?? id;
-    final taillesDejaDansLeGroupe = stockage.produits
-        .where((p) => (p['groupeId'] ?? p['id']).toString() == groupeId &&
-            p['id']?.toString() != id)
-        .map((p) => (p['taille'] ?? '').toString().trim().toLowerCase())
-        .where((v) => v.isNotEmpty).toSet();
-    if (tailles.any((v) => v.isNotEmpty && taillesDejaDansLeGroupe.contains(v.toLowerCase()))) {
-      message(context, 'Cette pointure existe déjà dans ce modèle. Chaque pointure doit être unique.');
-      return;
-    }
-    final references = <String>[ref];
-    for (var i = 1; i < tailles.length; i++) {
-      final suffixe = tailles[i].toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '-');
-      references.add('$ref-$suffixe');
-    }
-    final refsUniques = <String>{};
-    for (final r in references) {
-      if (!refsUniques.add(r) || stockage.produits.any((p) =>
-          (p['reference'] ?? '').toString().toUpperCase() == r.toUpperCase() &&
-          p['id']?.toString() != id)) {
-        message(context, 'La référence $r existe déjà. Vérifie les références des pointures.');
-        return;
-      }
-    }
-    final variantes = <Map<String, dynamic>>[];
-    for (var i = 0; i < tailles.length; i++) {
-      final varianteId = i == 0 ? id : '${DateTime.now().microsecondsSinceEpoch + i}';
-      variantes.add({
-        'id': varianteId,
-        'groupeId': groupeId,
-        'reference': references[i],
-        'nom': nom.text.trim(),
-        'marque': marque.text.trim(),
-        'type': type,
-        'taille': tailles[i],
-        'couleur': couleur.text.trim(),
-        'prixUsd': usd,
-        'prixFc': fc,
-        if (achatUsd != null) 'coutUsd': achatUsd,
-        if (achatFc != null) 'coutFc': achatFc,
-        'stock': stocksVariantes[i],
-        'seuil': seuilAlerte,
-        'photo': photo,
-      });
-    }
+    final article = <String, dynamic>{
+      'id': id,
+      'groupeId': groupeId,
+      'reference': ref,
+      'nom': nom.text.trim(),
+      'marque': marque.text.trim(),
+      'modele': modele.text.trim(),
+      'type': type,
+      'prixUsd': usd,
+      'prixFc': fc,
+      if (achatUsd != null) 'coutUsd': achatUsd,
+      if (achatFc != null) 'coutFc': achatFc,
+      'stock': quantiteStock,
+      'seuil': seuilAlerte,
+      'photo': photo,
+    };
     if (enCours) return;
     final membresDuGroupe = widget.produit == null
         ? <Map<String, dynamic>>[]
@@ -2515,12 +2459,12 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
     if (widget.produit != null) {
       widget.produit!
         ..clear()
-        ..addAll(variantes.first);
+        ..addAll(article);
       final champsCommuns = <String, dynamic>{
         'nom': nom.text.trim(),
         'marque': marque.text.trim(),
         'type': type,
-        'couleur': couleur.text.trim(),
+        'modele': modele.text.trim(),
         'prixUsd': usd,
         'prixFc': fc,
         'seuil': seuilAlerte,
@@ -2538,11 +2482,7 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
         membre.addAll(champsCommuns);
       }
     } else {
-      stockage.produits.add(variantes.first);
-    }
-    for (final variante in variantes.skip(1)) {
-      stockage.produits.add(variante);
-      idsAjoutes.add(variante['id'].toString());
+      stockage.produits.add(article);
     }
     setState(() => enCours = true);
     try {
@@ -2583,8 +2523,7 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
     reference.dispose();
     nom.dispose();
     marque.dispose();
-    taille.dispose();
-    couleur.dispose();
+    modele.dispose();
     prixUsd.dispose();
     prixFc.dispose();
     coutUsd.dispose();
@@ -2654,40 +2593,10 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
           ])),
           _sectionForm('02', 'Informations générales'),
           carte(child: Column(children: [
-            _champ(reference, 'Référence (facultative)', clavier: TextInputType.text),
-            DropdownButtonFormField<String>(
-              initialValue: type,
-              decoration: InputDecoration(labelText: 'Catégorie', prefixIcon: Icon(Icons.category_outlined)),
-              items: typesArticle.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
-              onChanged: (v) => setState(() => type = v ?? type),
-            ),
-            SizedBox(height: 12),
-            _champ(nom, 'Nom du modèle *'),
+            _champ(nom, 'Nom de l’article *'),
             _champ(marque, 'Marque (facultative)'),
-            Padding(padding: EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: Text('La marque permet de distinguer deux modèles qui portent le même nom. La photo aide aussi à reconnaître précisément l’article.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11)))),
-            Row(children: [
-              Expanded(child: _champ(taille, 'Pointure / numéro')),
-              SizedBox(width: 10),
-              Expanded(child: _champ(couleur, 'Couleur')),
-            ]),
-            if (pointuresAdditionnelles.isNotEmpty) ...[
-              SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: Text('Autres pointures et leurs stocks', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w800, fontSize: 12))),
-              SizedBox(height: 8),
-              for (var i = 0; i < pointuresAdditionnelles.length; i++)
-                Row(children: [
-                  Expanded(child: _champ(pointuresAdditionnelles[i], 'Pointure supplémentaire')),
-                  SizedBox(width: 8),
-                  Expanded(child: _champ(stocksAdditionnels[i], 'Stock', clavier: TextInputType.number)),
-                  IconButton(tooltip: 'Retirer cette pointure', onPressed: () => retirerPointure(i), icon: Icon(Icons.remove_circle_outline, color: kRouge)),
-                ]),
-            ],
-            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-              onPressed: enCours ? null : ajouterPointure,
-              icon: Icon(Icons.add_circle_outline_rounded),
-              label: Text('Ajouter une autre pointure'),
-            )),
-            Align(alignment: Alignment.centerLeft, child: Text('Chaque pointure sera suivie séparément en stock et dans les ventes, tout en gardant le même modèle, la même marque et la même photo.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10))),
+            _champ(modele, 'Modèle (facultatif)'),
+            Padding(padding: EdgeInsets.only(bottom: 4), child: Align(alignment: Alignment.centerLeft, child: Text('Exemples : téléphone, batterie, casque, produit pharmaceutique. Le modèle sert à préciser la version ou la référence de l’article.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11)))),
           ])),
           _sectionForm('03', 'Prix de vente et coût d’achat'),
           carte(child: Column(children: [
@@ -3476,7 +3385,7 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
         Text(alerte ? 'Réapprovisionnement conseillé' : 'Niveau de stock correct',
           style: TextStyle(color: couleur, fontSize: 10, fontWeight: FontWeight.w700)),
         const Spacer(),
-        Text('${p['taille'] ?? ''} · ${p['couleur'] ?? ''}', style: TextStyle(color: Color(0xFF8A969D), fontSize: 10)),
+        Text((p['modele'] ?? p['taille'] ?? '').toString(), style: TextStyle(color: Color(0xFF8A969D), fontSize: 10)),
       ]),
     ]));
   }
