@@ -308,6 +308,94 @@ class Stockage {
     }
   }
 
+  Future<void> transfererStock({required String produitId, required String destinationId, required int quantite}) async {
+    if (quantite <= 0) throw ArgumentError('La quantité doit être supérieure à zéro.');
+    final sourceId = boutiqueLocaleActiveId;
+    if (sourceId == null || sourceId == destinationId) {
+      throw ArgumentError('Choisis une autre boutique comme destination.');
+    }
+    final destination = boutiquesLocales.where((b) => b['id']?.toString() == destinationId);
+    if (destination.isEmpty) throw ArgumentError('La boutique de destination est introuvable.');
+    final produitSource = produits.where((p) => p['id']?.toString() == produitId);
+    if (produitSource.isEmpty) throw ArgumentError('Cet article n’existe plus dans la boutique de départ.');
+    final prefs = await SharedPreferences.getInstance();
+    final cleSource = 'cedjvendo_boutique_${sourceId}_donnees';
+    final cleDestination = 'cedjvendo_boutique_${destinationId}_donnees';
+    final brutSource = prefs.getString(cleSource);
+    final brutDestination = prefs.getString(cleDestination);
+    if (brutSource == null || brutDestination == null) {
+      throw StateError('Les données d’une des boutiques sont introuvables.');
+    }
+    final sourceData = Map<String, dynamic>.from(jsonDecode(brutSource) as Map);
+    final destinationData = Map<String, dynamic>.from(jsonDecode(brutDestination) as Map);
+    final sourceProducts = (sourceData['produits'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final destinationProducts = (destinationData['produits'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final sourceProduct = sourceProducts.firstWhere((p) => p['id']?.toString() == produitId);
+    final stockSource = (sourceProduct['stock'] as num).toInt();
+    if (quantite > stockSource) throw ArgumentError('Stock insuffisant : seulement $stockSource unité(s) disponible(s).');
+    String normaliser(dynamic v) => (v ?? '').toString().trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final nom = normaliser(sourceProduct['nom']);
+    final marque = normaliser(sourceProduct['marque']);
+    final modele = normaliser(sourceProduct['modele'] ?? sourceProduct['taille']);
+    final existant = destinationProducts.where((p) =>
+      normaliser(p['nom']) == nom &&
+      normaliser(p['marque']) == marque &&
+      normaliser(p['modele'] ?? p['taille']) == modele
+    );
+    final destinationBoutiqueNom = destination.first['nom'].toString();
+    final produitDestinationId = existant.isNotEmpty
+      ? existant.first['id'].toString()
+      : '${destinationId}_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(100000)}';
+    if (existant.isNotEmpty) {
+      final p = existant.first;
+      p['stock'] = (p['stock'] as num).toInt() + quantite;
+    } else {
+      final copie = Map<String, dynamic>.from(sourceProduct)
+        ..['id'] = produitDestinationId
+        ..['stock'] = quantite
+        ..['boutiqueId'] = destinationId
+        ..['boutiqueNom'] = destinationBoutiqueNom;
+      destinationProducts.add(copie);
+    }
+    sourceProduct['stock'] = stockSource - quantite;
+    final transfertId = 'transfert_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(100000)}';
+    final date = DateTime.now().toIso8601String();
+    final entree = <String, dynamic>{
+      'id': transfertId, 'date': date, 'quantite': quantite,
+      'produit': sourceProduct['nom'], 'marque': sourceProduct['marque'] ?? '',
+      'modele': sourceProduct['modele'] ?? sourceProduct['taille'] ?? '',
+      'boutiqueSourceId': sourceId, 'boutiqueSourceNom': nomBoutiqueLocaleActive,
+      'boutiqueDestinationId': destinationId, 'boutiqueDestinationNom': destinationBoutiqueNom,
+      'produitSourceId': produitId, 'produitDestinationId': produitDestinationId,
+      'sens': 'sortie',
+    };
+    final sortie = Map<String, dynamic>.from(entree)..['sens'] = 'entrée';
+    final historiquesSource = List<dynamic>.from(sourceData['transferts'] is List ? sourceData['transferts'] as List : <dynamic>[])..add(entree);
+    final historiquesDestination = List<dynamic>.from(destinationData['transferts'] is List ? destinationData['transferts'] as List : <dynamic>[])..add(sortie);
+    sourceData['produits'] = sourceProducts;
+    sourceData['transferts'] = historiquesSource;
+    destinationData['produits'] = destinationProducts;
+    destinationData['transferts'] = historiquesDestination;
+    sourceData['_boutiqueLocaleId'] = sourceId;
+    sourceData['_boutiqueLocaleNom'] = nomBoutiqueLocaleActive;
+    destinationData['_boutiqueLocaleId'] = destinationId;
+    destinationData['_boutiqueLocaleNom'] = destinationBoutiqueNom;
+    final brutDestinationAvant = brutDestination;
+    if (!await prefs.setString(cleDestination, jsonEncode(destinationData))) {
+      throw StateError('Le stock de destination n’a pas pu être enregistré.');
+    }
+    try {
+      if (!await prefs.setString(cleSource, jsonEncode(sourceData))) {
+        throw StateError('Le stock de départ n’a pas pu être enregistré.');
+      }
+    } catch (_) {
+      await prefs.setString(cleDestination, brutDestinationAvant);
+      rethrow;
+    }
+    data = sourceData;
+    cloudDataRevision.value++;
+  }
+
   String _empreinte(String pin, String sel) =>
       sha256.convert(utf8.encode('$sel:$pin')).toString();
 
@@ -3413,6 +3501,57 @@ class StockScreen extends StatefulWidget {
 class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockScreen> {
   bool alertesSeulement = false;
 
+  Future<void> transferer(Map<String, dynamic> p) async {
+    if (!verifierDroitEcriture(context)) return;
+    if (stockage.boutiquesLocales.length < 2) {
+      message(context, 'Crée d’abord une deuxième boutique pour transférer du stock.');
+      return;
+    }
+    String? destinationId;
+    final qCtrl = TextEditingController(text: '1');
+    final resultat = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, actualiser) => AlertDialog(
+        title: Text('Transférer · ${p['nom']}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Disponible : ${p['stock']} unité(s) dans ${stockage.nomBoutiqueLocaleActive}.'),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: destinationId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Boutique de destination'),
+            items: stockage.boutiquesLocales.where((b) => b['id']?.toString() != stockage.boutiqueLocaleActiveId)
+              .map((b) => DropdownMenuItem<String>(value: b['id'].toString(), child: Text(b['nom'].toString(), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: (v) => actualiser(() => destinationId = v),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: qCtrl, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Quantité à transférer')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          ElevatedButton(onPressed: () {
+            if (destinationId == null) return;
+            Navigator.pop(ctx, {'destinationId': destinationId, 'quantite': entierSaisi(qCtrl.text)});
+          }, child: const Text('Transférer')),
+        ],
+      )),
+    );
+    qCtrl.dispose();
+    if (resultat == null) return;
+    try {
+      await stockage.transfererStock(
+        produitId: p['id'].toString(),
+        destinationId: resultat['destinationId'].toString(),
+        quantite: resultat['quantite'] as int,
+      );
+      if (mounted) setState(() {});
+      if (mounted) message(context, 'Transfert enregistré. Les stocks des deux boutiques ont été actualisés.');
+    } catch (e) {
+      if (mounted) message(context, e.toString().replaceFirst('ArgumentError: ', ''));
+    }
+  }
+
   Future<void> modifierStock(Map<String, dynamic> p) async {
     if (!verifierDroitEcriture(context)) return;
     final c = TextEditingController(text: '${p['stock']}');
@@ -3536,6 +3675,8 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
         SizedBox(width: 7),
         IconButton(onPressed: estInviteLectureSeule ? null : () => modifierStock(p), tooltip: 'Ajuster la quantité',
           icon: Icon(Icons.edit_outlined, color: couleurTexteSecondairePalette)),
+        IconButton(onPressed: estInviteLectureSeule ? null : () => transferer(p), tooltip: 'Transférer vers une autre boutique',
+          icon: Icon(Icons.swap_horiz_rounded, color: couleurAccentPalette)),
       ]),
       SizedBox(height: 12),
       ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
