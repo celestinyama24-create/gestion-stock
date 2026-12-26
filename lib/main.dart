@@ -2560,31 +2560,6 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
             ]),
           ),
           SizedBox(height: 16),
-          _sectionForm('01', 'Photo du produit'),
-          carte(child: Column(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: photo == null
-                  ? Container(
-                      height: 165, width: double.infinity,
-                      decoration: BoxDecoration(gradient: LinearGradient(
-                        colors: [couleurAccentDoucePalette, couleurFondPalette],
-                        begin: Alignment.topLeft, end: Alignment.bottomRight)),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(Icons.add_a_photo_outlined, color: couleurAccentFoncePalette, size: 38),
-                        SizedBox(height: 8),
-                        Text('Ajoutez une photo nette', style: TextStyle(color: Color(0xFF79552F), fontWeight: FontWeight.w700, fontSize: 12)),
-                      ]),
-                    )
-                  : Image.memory(base64Decode(photo!), height: 190, width: double.infinity, fit: BoxFit.cover),
-            ),
-            SizedBox(height: 12),
-            SizedBox(width: double.infinity, child: OutlinedButton.icon(
-              onPressed: prendrePhoto,
-              icon: Icon(Icons.camera_alt_outlined),
-              label: Text(photo == null ? 'Prendre une photo' : 'Remplacer la photo'),
-            )),
-          ])),
           _sectionForm('02', 'Informations générales'),
           carte(child: Column(children: [
             _champ(nom, 'Nom de l’article *'),
@@ -2657,7 +2632,6 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
           _sectionForm('04', 'Gestion des quantités'),
           carte(child: Column(children: [
             _champ(stock, 'Quantité disponible', clavier: TextInputType.number),
-            _champ(seuil, 'Seuil d’alerte de réapprovisionnement', clavier: TextInputType.number),
           ])),
           SizedBox(height: 8),
           SizedBox(height: 56, child: ElevatedButton.icon(
