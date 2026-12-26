@@ -1253,11 +1253,9 @@ Widget vignette(Map<String, dynamic> p, double taille) {
 }
 
 // ===================== AUTHENTIFICATION =====================
-// Le verrou cloud n'est activé que lorsque le projet CedjVendo est configuré.
-// Sans configuration, le mode local historique reste accessible.
+// Le verrou cloud est actif uniquement lorsque Supabase CedjVendo est configuré.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
-
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
@@ -1271,8 +1269,7 @@ class _AuthGateState extends State<AuthGate> {
     super.initState();
     _connecte = Supabase.instance.client.auth.currentSession != null;
     _abonnement = Supabase.instance.client.auth.onAuthStateChange.listen((etat) {
-      if (!mounted) return;
-      setState(() => _connecte = etat.session != null);
+      if (mounted) setState(() => _connecte = etat.session != null);
     });
   }
 
@@ -1283,14 +1280,12 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return _connecte ? const AccueilScreen() : const ConnexionCedjVendoScreen();
-  }
+  Widget build(BuildContext context) =>
+      _connecte ? const AccueilScreen() : const ConnexionCedjVendoScreen();
 }
 
 class ConnexionCedjVendoScreen extends StatefulWidget {
   const ConnexionCedjVendoScreen({super.key});
-
   @override
   State<ConnexionCedjVendoScreen> createState() => _ConnexionCedjVendoScreenState();
 }
@@ -1314,18 +1309,19 @@ class _ConnexionCedjVendoScreenState extends State<ConnexionCedjVendoScreen> {
       if (_creerCompte) {
         await CloudSyncService.instance.inscrire(_email.text, _motDePasse.text);
         if (!mounted) return;
-        setState(() => _message = sessionCloudDisponible()
-            ? 'Compte créé. Connexion réussie.'
-            : 'Compte créé. Consulte ta boîte e-mail pour confirmer ton adresse, puis connecte-toi.');
+        setState(() {
+          _message = sessionCloudDisponible()
+              ? 'Compte créé. Connexion réussie.'
+              : 'Compte créé. Consulte ta boîte e-mail pour confirmer ton adresse, puis connecte-toi.';
+        });
       } else {
         await CloudSyncService.instance.connecter(_email.text, _motDePasse.text);
-        if (!mounted) return;
-        setState(() => _message = 'Connexion réussie. Ouverture de CedjVendo…');
+        if (mounted) setState(() => _message = 'Connexion réussie. Ouverture de CedjVendo…');
       }
     } on AuthException catch (e) {
       if (mounted) setState(() => _message = e.message);
     } catch (e) {
-      if (mounted) setState(() => _message = 'Connexion impossible : $e');
+      if (mounted) setState(() => _message = 'Connexion impossible : ' + e.toString());
     } finally {
       if (mounted) setState(() => _chargement = false);
     }
@@ -1381,15 +1377,13 @@ class _ConnexionCedjVendoScreenState extends State<ConnexionCedjVendoScreen> {
                               fontWeight: FontWeight.w900,
                             )),
                         const SizedBox(height: 5),
-                        Text(
-                          _creerCompte ? 'Créer ton compte' : 'Bienvenue',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: couleurTexteSecondairePalette,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text(_creerCompte ? 'Créer ton compte' : 'Bienvenue',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: couleurTexteSecondairePalette,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            )),
                         const SizedBox(height: 22),
                         TextFormField(
                           controller: _email,
@@ -1401,9 +1395,88 @@ class _ConnexionCedjVendoScreenState extends State<ConnexionCedjVendoScreen> {
                             labelText: 'Adresse e-mail',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
-                          validator: (v) {
-                            final value = (v ?? '').trim();
-                            if (!RegExp(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+
+                          validator: (value) {
+                            final email = (value ?? '').trim();
+                            final at = email.indexOf('@');
+                            final point = email.lastIndexOf('.');
+                            if (at < 1 || point <= at + 1 || point == email.length - 1 || email.contains(' ')) {
+                              return 'Saisis une adresse e-mail valide.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _motDePasse,
+                          enabled: !_chargement,
+                          obscureText: _masquerMotDePasse,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: _creerCompte
+                              ? const [AutofillHints.newPassword]
+                              : const [AutofillHints.password],
+                          onFieldSubmitted: (_) => _authentifier(),
+                          decoration: InputDecoration(
+                            labelText: 'Mot de passe',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              tooltip: _masquerMotDePasse ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
+                              onPressed: () => setState(() => _masquerMotDePasse = !_masquerMotDePasse),
+                              icon: Icon(_masquerMotDePasse ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                            ),
+                          ),
+                          validator: (value) {
+                            if ((value ?? '').length < 6) {
+                              return 'Le mot de passe doit contenir au moins 6 caractères.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _chargement ? null : _authentifier,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: _chargement
+                                ? const SizedBox(width: 20, height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                : Text(_creerCompte ? 'Créer mon compte' : 'Se connecter'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: _chargement ? null : () {
+                            setState(() {
+                              _creerCompte = !_creerCompte;
+                              _message = _creerCompte
+                                  ? 'Crée ton compte avec une adresse e-mail valide.'
+                                  : 'Connecte-toi pour accéder à tes boutiques CedjVendo.';
+                            });
+                          },
+                          child: Text(_creerCompte
+                              ? 'J’ai déjà un compte — Me connecter'
+                              : 'Nouveau sur CedjVendo ? Créer un compte'),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_message,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: couleurTexteSecondairePalette,
+                              fontSize: 12,
+                              height: 1.4,
+                            )),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({super.key});
 
