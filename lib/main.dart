@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'services/notification_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/cloud_sync_service.dart';
+import 'services/supabase_configuration.dart';
 import 'screens/discussion_screen.dart';
 import 'screens/centre_notifications_screen.dart';
 import 'theme/palette_boutique.dart';
@@ -57,9 +58,13 @@ mixin CloudDataRefresh<T extends StatefulWidget> on State<T> {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Connexion Supabase désactivée : CedjVendo démarre en mode local.
-  // L'initialisation distante sera réintroduite uniquement après la refonte multi-boutique.
-  supabaseInitialisee = false;
+  // Supabase reste facultatif tant que le projet CedjVendo n'est pas configuré.
+  // Les paramètres sont injectés à la compilation, jamais codés en dur.
+  try {
+    supabaseInitialisee = await SupabaseConfiguration.initialiser();
+  } catch (_) {
+    supabaseInitialisee = false;
+  }
   try {
     await NotificationService.initialize();
   } catch (_) {
