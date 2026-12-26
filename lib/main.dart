@@ -1916,8 +1916,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
         'marque': ['marque', 'brand'],
         'reference': ['reference', 'referencearticle', 'ref', 'code'],
         'type': ['type', 'typedarticle', 'categorie', 'categoriearticle', 'category'],
-        'taille': ['taille', 'pointure', 'pointurenumero', 'numero', 'size'],
-        'couleur': ['couleur', 'color'],
+        'modele': ['modele', 'model', 'version', 'taille', 'pointure', 'pointurenumero', 'numero', 'size'],
         'prixUsd': ['prixusd', 'usd', 'prixdollar', 'prixventeusd', 'prixdeventeusd', 'prixdeventeenusd', 'prixenusd'],
         'prixFc': ['prixfc', 'fc', 'cdf', 'prixcdf', 'prixventefc', 'prixdeventefc', 'prixdeventeenfc', 'prixenfc'],
         'coutUsd': ['coutusd', 'achatusd', 'coutdachatusd', 'coutdachatenusd', 'prixdachatusd', 'prixdachatenusd'],
@@ -1985,8 +1984,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
           (p['nom'] ?? '').toString().trim().toLowerCase(),
           (p['marque'] ?? '').toString().trim().toLowerCase(),
           (p['type'] ?? '').toString().trim().toLowerCase(),
-          (p['couleur'] ?? '').toString().trim().toLowerCase(),
-          (p['taille'] ?? '').toString().trim().toLowerCase(),
+          (p['modele'] ?? p['taille'] ?? '').toString().trim().toLowerCase(),
         ];
         return cle.join('|');
       }).toSet();
@@ -1999,8 +1997,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
         if (ligne.every((cell) => _texteCelluleExcel(cell).isEmpty)) continue;
         final nomArticle = cellule(ligne, 'nom').trim();
         final marqueArticle = cellule(ligne, 'marque').trim();
-        final couleurArticle = cellule(ligne, 'couleur').trim();
-        final tailleArticle = cellule(ligne, 'taille').trim();
+        final modeleArticle = cellule(ligne, 'modele').trim();
         final stockArticle = _entierExcel(cellule(ligne, 'stock'));
         var usd = _nombreExcel(cellule(ligne, 'prixUsd'));
         var fc = _nombreExcel(cellule(ligne, 'prixFc'));
@@ -2028,7 +2025,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
         var referenceArticle = cellule(ligne, 'reference').trim().toUpperCase();
         if (referenceArticle.isEmpty) referenceArticle = 'IMP-${baseId + i}';
         if (referencesExistantes.contains(referenceArticle)) {
-          final suffixe = tailleArticle.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '-');
+          final suffixe = modeleArticle.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]+'), '-');
           if (suffixe.isEmpty) {
             ignores++;
             continue;
@@ -2040,8 +2037,8 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
           continue;
         }
 
-        final cleGroupe = '${nomArticle.toLowerCase()}|${marqueArticle.toLowerCase()}|${typeArticle.toLowerCase()}|${couleurArticle.toLowerCase()}';
-        final cleVariante = '$cleGroupe|${tailleArticle.toLowerCase()}';
+        final cleGroupe = '${nomArticle.toLowerCase()}|${marqueArticle.toLowerCase()}|${typeArticle.toLowerCase()}';
+        final cleVariante = '$cleGroupe|${modeleArticle.toLowerCase()}';
         if (!variantesExistantes.add(cleVariante)) {
           ignores++;
           continue;
@@ -2057,8 +2054,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
           'nom': nomArticle,
           'marque': marqueArticle,
           'type': typeArticle,
-          'taille': tailleArticle,
-          'couleur': couleurArticle,
+          'modele': modeleArticle,
           'prixUsd': usd,
           'prixFc': fc,
           if (coutUsd != null && coutUsd >= 0) 'coutUsd': coutUsd,
@@ -2268,10 +2264,10 @@ class _ArticlesScreenState extends State<ArticlesScreen> with CloudDataRefresh<A
                       padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(children: [
                         Expanded(child: Text('${detailsVariante(variante)} · Stock ${variante['stock']} · Réf. ${variante['reference']}', style: TextStyle(color: Color(0xFF6F6259), fontSize: 11, fontWeight: FontWeight.w600))),
-                        IconButton(tooltip: 'Modifier cette pointure', visualDensity: VisualDensity.compact,
+                        IconButton(tooltip: 'Modifier cet article', visualDensity: VisualDensity.compact,
                           onPressed: estInviteLectureSeule ? null : () => modifier(variante),
                           icon: Icon(Icons.edit_outlined, color: couleurAccentPalette, size: 18)),
-                        IconButton(tooltip: 'Supprimer cette pointure', visualDensity: VisualDensity.compact,
+                        IconButton(tooltip: 'Supprimer cet article', visualDensity: VisualDensity.compact,
                           onPressed: estInviteLectureSeule ? null : () => supprimer(variante),
                           icon: Icon(Icons.delete_outline, color: kRouge, size: 18)),
                       ]),
@@ -2320,7 +2316,7 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
   final coutFc = TextEditingController();
   final stock = TextEditingController(text: '0');
   final seuil = TextEditingController(text: '3');
-  String type = typesArticle.first;
+  String type = 'Autre';
   String devisePrix = 'USD';
   String deviseCout = 'USD';
   String? photo;
@@ -2530,8 +2526,6 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
     coutFc.dispose();
     stock.dispose();
     seuil.dispose();
-    for (final c in pointuresAdditionnelles) { c.dispose(); }
-    for (final c in stocksAdditionnels) { c.dispose(); }
     super.dispose();
   }
 
