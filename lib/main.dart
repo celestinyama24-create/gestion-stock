@@ -72,7 +72,7 @@ Future<void> main() async {
     // Une erreur du service de notification ne doit pas empêcher l'ouverture.
   }
   await chargerPaletteBoutique();
-  runApp(const BabouchesApp());
+  runApp(const CedjVendoApp());
 }
 
 // ===================== COULEURS =====================
@@ -83,8 +83,8 @@ Color get kFond => couleurFondPalette;
 const Color kVert = Color(0xFF2E7D4F);
 const Color kRouge = Color(0xFFC62828);
 
-class BabouchesApp extends StatelessWidget {
-  const BabouchesApp({super.key});
+class CedjVendoApp extends StatelessWidget {
+  const CedjVendoApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +93,7 @@ class BabouchesApp extends StatelessWidget {
       builder: (context, index, child) {
         final palette = palettesBoutique[index.clamp(0, palettesBoutique.length - 1).toInt()];
         return MaterialApp(
-          title: 'Jérémie Mapapa',
+          title: 'CedjVendo',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
@@ -1824,7 +1824,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           SizedBox(height: 7),
           SizedBox(width: double.infinity, child: TextButton.icon(onPressed: programmerTest, icon: Icon(Icons.schedule_rounded), label: Text('Tester un rappel dans une minute'))),
         ])),
-        Padding(padding: EdgeInsets.only(top: 10), child: Text('Important : Android doit autoriser les notifications pour Jérémie Mapapa. Les tests réels doivent être confirmés sur le téléphone.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11))),
+        Padding(padding: EdgeInsets.only(top: 10), child: Text('Important : Android doit autoriser les notifications pour CedjVendo. Les tests réels doivent être confirmés sur le téléphone.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 11))),
       ],
     ),
     bottomNavigationBar: navigationBoutique(context, 0),
@@ -3494,7 +3494,7 @@ class SynchronisationCloudPanel extends StatefulWidget {
 class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
   final emailCtrl = TextEditingController();
   final motDePasseCtrl = TextEditingController();
-  final boutiqueCtrl = TextEditingController(text: 'Jérémie Mapapa');
+  final boutiqueCtrl = TextEditingController(text: 'CedjVendo');
   final invitationEmailCtrl = TextEditingController();
   String roleInvitation = 'editor';
   List<Map<String, dynamic>> boutiques = [];
@@ -4574,7 +4574,7 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
     Map<String, dynamic>? donneesAvant;
     try {
       final resultat = await FilePicker.platform.pickFiles(
-        dialogTitle: 'Choisir une sauvegarde Jérémie Mapapa',
+        dialogTitle: 'Choisir une sauvegarde CedjVendo',
         type: FileType.custom,
         allowedExtensions: ['json'],
         withData: true,
@@ -4587,7 +4587,7 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
       }
       final contenu = jsonDecode(utf8.decode(octets));
       if (!sauvegardeValide(contenu)) {
-        if (mounted) message(context, 'Ce fichier n’est pas une sauvegarde valide de Jérémie Mapapa.');
+        if (mounted) message(context, 'Ce fichier n’est pas une sauvegarde valide de CedjVendo.');
         return;
       }
       final confirmer = await showDialog<bool>(
@@ -5021,7 +5021,7 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
                 SizedBox(height: 7),
                 Text('Vue d’ensemble', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
                 SizedBox(height: 4),
-                Text('Jérémie Mapapa · Données de la boutique', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                Text('CedjVendo · Données de la boutique', style: TextStyle(color: Colors.white70, fontSize: 11)),
               ])),
               Icon(Icons.query_stats_rounded, color: couleurAccentPalette, size: 38),
             ]),
