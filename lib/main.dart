@@ -1792,8 +1792,13 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
               SizedBox(height: 6),
               Text(_dateDuJour(), style: TextStyle(color: _ardoise, fontSize: 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 14),
-              if (!supabaseInitialisee || !sessionCloudDisponible() ||
-                  stockage.data['_cloudRole'] == null)
+              // Un compte connecté doit choisir/importer une boutique cloud
+              // avant de travailler. Le panneau est affiché dès la première
+              // ouverture et disparaît une fois les données liées à une boutique.
+              if (sessionCloudDisponible() &&
+                  stockage.data['_cloudBoutiqueId'] == null)
+                const SynchronisationCloudPanel(),
+              if (!supabaseInitialisee || !sessionCloudDisponible())
                 const GestionBoutiquesLocalesPanel(),
               ValueListenableBuilder<String?>(
                 valueListenable: CloudAutoSync.statut,
