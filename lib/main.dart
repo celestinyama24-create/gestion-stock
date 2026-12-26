@@ -2632,6 +2632,10 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
           _sectionForm('04', 'Gestion des quantités'),
           carte(child: Column(children: [
             _champ(stock, 'Quantité disponible', clavier: TextInputType.number),
+            SizedBox(height: 12),
+            _champ(seuil, 'Seuil d’alerte de stock', clavier: TextInputType.number),
+            SizedBox(height: 5),
+            Align(alignment: Alignment.centerLeft, child: Text('Une alerte sera affichée lorsque le stock atteint ou passe sous cette quantité.', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10))),
           ])),
           SizedBox(height: 8),
           SizedBox(height: 56, child: ElevatedButton.icon(
