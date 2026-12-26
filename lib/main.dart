@@ -57,15 +57,9 @@ mixin CloudDataRefresh<T extends StatefulWidget> on State<T> {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Supabase.initialize(
-      url: 'https://dvjgzervwyzlrrbcwphu.supabase.co',
-      publishableKey: 'sb_publishable_ZKONPIIM1KjK7Dl_m7CZQA_MVC9bClr',
-    );
-    supabaseInitialisee = true;
-  } catch (_) {
-    // La boutique reste utilisable hors ligne si le service cloud est indisponible.
-  }
+  // Connexion Supabase désactivée : CedjVendo démarre en mode local.
+  // L'initialisation distante sera réintroduite uniquement après la refonte multi-boutique.
+  supabaseInitialisee = false;
   try {
     await NotificationService.initialize();
   } catch (_) {
