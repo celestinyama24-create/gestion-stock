@@ -5,8 +5,8 @@ class PaletteBoutique {
  const PaletteBoutique(this.nom,this.principale,this.secondaire,this.fond,this.barre);
 }
 const List<PaletteBoutique> palettesBoutique=[
- PaletteBoutique('Terre cuite',Color(0xFF5D3A1A),Color(0xFFC8843A),Color(0xFFFBF5EC),Color(0xFF4A382F)),
- PaletteBoutique('Bleu océan',Color(0xFF174A70),Color(0xFF2997B8),Color(0xFFF0F7FA),Color(0xFF12364F)),
+ PaletteBoutique('Bleu nuit & turquoise',Color(0xFF17324D),Color(0xFF17A6A1),Color(0xFFF3F7FA),Color(0xFF10283D)),
+ PaletteBoutique('Bleu glacier',Color(0xFF245B78),Color(0xFF56B4C5),Color(0xFFF2F8FA),Color(0xFF173D53)),
  PaletteBoutique('Vert émeraude',Color(0xFF205B45),Color(0xFF58A77D),Color(0xFFF1F8F3),Color(0xFF194634)),
  PaletteBoutique('Violet élégant',Color(0xFF563B78),Color(0xFFA184C8),Color(0xFFF7F3FA),Color(0xFF392653)),
  PaletteBoutique('Noir & or',Color(0xFF292929),Color(0xFFC6A15B),Color(0xFFF6F4EF),Color(0xFF202020)),
