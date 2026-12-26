@@ -91,6 +91,7 @@ class CedjVendoApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
+            fontFamily: 'sans-serif-condensed',
             colorScheme: ColorScheme.fromSeed(seedColor: palette.principale, primary: palette.principale, secondary: palette.secondaire),
             scaffoldBackgroundColor: palette.fond,
             appBarTheme: AppBarTheme(
@@ -1516,7 +1517,7 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
             : heure >= 18 && heure < 23
                 ? 'Bonsoir'
                 : 'Bonne nuit';
-    return '$formule, Jérémie 👋';
+    return '$formule 👋';
   }
 
   String _dateDuJour() {
@@ -1614,13 +1615,13 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
           width: 48, height: 48, padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(color: _encre, borderRadius: BorderRadius.circular(15),
             boxShadow: [BoxShadow(color: _encre.withValues(alpha: 0.16), blurRadius: 14, offset: const Offset(0, 6))]),
-          child: CustomPaint(painter: BabouchePainter(couleur: _accent)),
+          child: Icon(Icons.storefront_rounded, color: _accent, size: 30),
         ),
         SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('JÉRÉMIE MAPAPA', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.15, color: _encre)),
+          Text('CEDJVENDO', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.8, color: _encre)),
           SizedBox(height: 3),
-          Text('GESTION DE BOUTIQUE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: _ardoise)),
+          Text('GESTION COMMERCIALE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: _ardoise)),
         ])),
         SizedBox(width: 7),
         Material(
@@ -3121,7 +3122,7 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
         content: SizedBox(
           width: double.maxFinite,
           child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('JÉRÉMIE MAPAPA', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, letterSpacing: 1)),
+            Text('CEDJVENDO', style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w900, letterSpacing: 1)),
             Text((vente['boutiqueNom'] ?? stockage.nomBoutiqueLocaleActive).toString().toUpperCase(),
               style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, fontWeight: FontWeight.w800)),
             Text('PREUVE DE VENTE', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 9)),
