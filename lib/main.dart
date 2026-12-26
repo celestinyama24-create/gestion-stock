@@ -813,11 +813,28 @@ class CloudAutoSync {
 }
 
 /// Rôle de la boutique sélectionnée, récupéré depuis les adhésions Supabase.
-bool get estInviteLectureSeule => stockage.data['_cloudRole']?.toString() == 'viewer';
+bool get estInviteLectureSeule {
+  final role = stockage.data['_cloudRole']?.toString();
+  final membreCloud = role == 'owner' || role == 'admin' ||
+      role == 'editor' || role == 'viewer';
+  final version = stockage.data['_cloudVersion'];
+  // Un membre ne peut pas modifier les données locales avant l'importation
+  // initiale de la boutique cloud qui lui est attribuée.
+  return role == 'viewer' || (membreCloud && version is! num);
+}
 
 bool verifierDroitEcriture(BuildContext context) {
   if (!estInviteLectureSeule) return true;
-  message(context, 'Accès en lecture seule : cette action est réservée aux membres autorisés.');
+  final role = stockage.data['_cloudRole']?.toString();
+  final version = stockage.data['_cloudVersion'];
+  message(
+    context,
+    role == 'viewer'
+        ? 'Accès en lecture seule : cette action est réservée aux membres autorisés.'
+        : version is! num
+            ? 'Importe d’abord les données de ta boutique cloud avant de les modifier.'
+            : 'Cette action n’est pas autorisée.',
+  );
   return false;
 }
 
@@ -844,8 +861,13 @@ Future<void> actualiserRoleBoutiqueLocal() async {
       stockage.data.remove('_cloudBoutiqueId');
       stockage.data.remove('_cloudVersion');
     } else {
-      stockage.data['_cloudBoutiqueId'] = selection['boutique_id'];
       stockage.data['_cloudRole'] = selection['role'];
+      // Ne pas rattacher silencieusement les données présentes sur le
+      // téléphone à une boutique cloud. L'utilisateur doit d'abord importer.
+      if (boutiqueLiee != nouvelleBoutiqueId) {
+        stockage.data.remove('_cloudBoutiqueId');
+        stockage.data.remove('_cloudVersion');
+      }
     }
     await stockage.sauver(synchroniserCloud: false);
     CloudAutoSync.reprendre();
@@ -4371,7 +4393,9 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
     }
     try {
       final distant = await CloudSyncService.instance.lireInstantane(id);
-      if (stockage.data['_cloudBoutiqueId']?.toString() != id || boutiqueId != id) {
+      final boutiqueLocaleAssociee = stockage.data['_cloudBoutiqueId']?.toString();
+      if (boutiqueId != id ||
+          (boutiqueLocaleAssociee != null && boutiqueLocaleAssociee != id)) {
         throw StateError('La boutique sélectionnée a changé. Aucune donnée locale n’a été remplacée.');
       }
       if (distant.remoteData == null || !sauvegardeValide(distant.remoteData)) {
