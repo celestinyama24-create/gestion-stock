@@ -61,6 +61,22 @@ jobs:
           grep -q 'android.permission.USE_BIOMETRIC' android/app/src/main/AndroidManifest.xml || \
             sed -i '/<uses-permission android:name="android.permission.INTERNET" \/>/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
+          cat > android/app/src/main/res/drawable/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FF1557A6" android:pathData="M 0,0 L 108,0 L 108,108 L 0,108 Z"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 23,31 L 31,31 L 39,64 Q 40,69 46,69 L 72,69 Q 77,69 79,64 L 87,43 L 36,43 L 34,35 L 23,35 Z"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 43,74 A 5,5 0,1 0 43,84 A 5,5 0,1 0 43,74 Z"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 73,74 A 5,5 0,1 0 73,84 A 5,5 0,1 0 73,74 Z"/>
+              <path android:fillColor="#FFFF9F1C"
+                  android:pathData="M 47,51 L 53,57 L 66,45 L 71,50 L 53,67 L 42,56 Z"/>
+          </vector>
+          XML
           cat > android/app/src/main/res/drawable/ic_launcher_foreground.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
