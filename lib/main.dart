@@ -318,6 +318,7 @@ class Stockage {
     if (destination.isEmpty) throw ArgumentError('La boutique de destination est introuvable.');
     final produitSource = produits.where((p) => p['id']?.toString() == produitId);
     if (produitSource.isEmpty) throw ArgumentError('Cet article n’existe plus dans la boutique de départ.');
+    await sauver(synchroniserCloud: false);
     final prefs = await SharedPreferences.getInstance();
     final cleSource = 'cedjvendo_boutique_${sourceId}_donnees';
     final cleDestination = 'cedjvendo_boutique_${destinationId}_donnees';
@@ -340,7 +341,8 @@ class Stockage {
     final existant = destinationProducts.where((p) =>
       normaliser(p['nom']) == nom &&
       normaliser(p['marque']) == marque &&
-      normaliser(p['modele'] ?? p['taille']) == modele
+      normaliser(p['modele'] ?? p['taille']) == modele &&
+      normaliser(p['type']) == normaliser(sourceProduct['type'])
     );
     final destinationBoutiqueNom = destination.first['nom'].toString();
     final produitDestinationId = existant.isNotEmpty
@@ -3640,6 +3642,7 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
           else
             for (final p in liste)
               _ligneStock(p),
+          _historiqueTransferts(),
         ],
       ),
       bottomNavigationBar: navigationBoutique(context, 3),
@@ -3652,6 +3655,42 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
       SizedBox(height: 7),
       Text(valeur, style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900)),
       Text(titre, style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600)),
+    ]);
+  }
+
+  Widget _historiqueTransferts() {
+    final transferts = (stockage.data['transferts'] is List
+      ? (stockage.data['transferts'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+      : <Map<String, dynamic>>[]).reversed.take(20).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 18),
+      Text('Mouvements entre boutiques', style: TextStyle(color: couleurTextePalette, fontSize: 17, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 8),
+      if (transferts.isEmpty)
+        carte(child: const Text('Aucun transfert enregistré pour cette boutique.', textAlign: TextAlign.center))
+      else
+        for (final t in transferts)
+          carte(child: Row(children: [
+            Icon(t['sens'] == 'entrée' ? Icons.call_received_rounded : Icons.call_made_rounded,
+              color: t['sens'] == 'entrée' ? const Color(0xFF3D806B) : couleurAccentFoncePalette),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${t['produit'] ?? 'Article'} · ${t['quantite'] ?? 0} unité(s)',
+                style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w800, fontSize: 12)),
+              Text(t['sens'] == 'entrée'
+                ? 'Reçu de ${t['boutiqueSourceNom'] ?? 'une boutique'}'
+                : 'Envoyé à ${t['boutiqueDestinationNom'] ?? 'une boutique'}',
+                style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+              if ((t['marque'] ?? '').toString().isNotEmpty || (t['modele'] ?? '').toString().isNotEmpty)
+                Text('${t['marque'] ?? ''} ${t['modele'] ?? ''}'.trim(),
+                  style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+            ])),
+            const SizedBox(width: 6),
+            Text(() {
+              final d = DateTime.tryParse((t['date'] ?? '').toString());
+              return d == null ? '—' : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+            }(), style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+          ])),
     ]);
   }
 
