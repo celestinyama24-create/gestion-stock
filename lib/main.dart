@@ -1792,7 +1792,9 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
               SizedBox(height: 6),
               Text(_dateDuJour(), style: TextStyle(color: _ardoise, fontSize: 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 14),
-              const GestionBoutiquesLocalesPanel(),
+              if (!supabaseInitialisee || !sessionCloudDisponible() ||
+                  stockage.data['_cloudRole'] == null)
+                const GestionBoutiquesLocalesPanel(),
               ValueListenableBuilder<String?>(
                 valueListenable: CloudAutoSync.statut,
                 builder: (context, statut, _) => statut == null
