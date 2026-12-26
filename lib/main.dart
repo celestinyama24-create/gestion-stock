@@ -902,6 +902,8 @@ List<Map<String, dynamic>> lignesVente(Map<String, dynamic> vente) {
   final total = (vente['montant'] as num).toDouble();
   final prix = (vente['prixUnitaire'] as num?)?.toDouble() ?? total / qte;
   return [{
+    'boutiqueId': vente['boutiqueId'],
+    'boutiqueNom': vente['boutiqueNom'],
     'produitId': vente['produitId'],
     'produit': vente['produit'] ?? 'Article',
     'reference': vente['reference'] ?? '',
