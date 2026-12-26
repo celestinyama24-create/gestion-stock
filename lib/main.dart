@@ -187,6 +187,36 @@ class Stockage {
     return boutique.isEmpty ? 'Ma boutique' : boutique.first['nom'].toString();
   }
 
+  void _etiqueterDonneesBoutique(Map<String, dynamic> cible, String id) {
+    final nom = boutiquesLocales.firstWhere(
+      (b) => b['id']?.toString() == id,
+      orElse: () => <String, dynamic>{'nom': 'Ma boutique'},
+    )['nom'].toString();
+    cible['_boutiqueLocaleId'] = id;
+    cible['_boutiqueLocaleNom'] = nom;
+    final produits = cible['produits'];
+    if (produits is List) {
+      for (final p in produits.whereType<Map>()) {
+        p['boutiqueId'] ??= id;
+        p['boutiqueNom'] ??= nom;
+      }
+    }
+    final ventes = cible['ventes'];
+    if (ventes is List) {
+      for (final v in ventes.whereType<Map>()) {
+        v['boutiqueId'] ??= id;
+        v['boutiqueNom'] ??= nom;
+        final lignes = v['lignes'];
+        if (lignes is List) {
+          for (final l in lignes.whereType<Map>()) {
+            l['boutiqueId'] ??= id;
+            l['boutiqueNom'] ??= nom;
+          }
+        }
+      }
+    }
+  }
+
   Future<void> _sauverRegistre(SharedPreferences prefs) async {
     final ok = await prefs.setString(_cleRegistre, jsonEncode(boutiquesLocales));
     if (!ok) throw StateError('Impossible d’enregistrer les boutiques locales.');
@@ -209,6 +239,7 @@ class Stockage {
       'produits': <dynamic>[], 'ventes': <dynamic>[], 'depenses': <dynamic>[], 'taux': 0.0,
       ...securite,
     };
+    _etiqueterDonneesBoutique(nouvellesDonnees, id);
     final prefs = await SharedPreferences.getInstance();
     final cleDonnees = 'cedjvendo_boutique_${id}_donnees';
     if (!await prefs.setString(cleDonnees, jsonEncode(nouvellesDonnees))) {
@@ -254,6 +285,7 @@ class Stockage {
       nouvellesDonnees.remove('_cloudBoutiqueId');
       nouvellesDonnees.remove('_cloudVersion');
       nouvellesDonnees.remove('_cloudRole');
+      _etiqueterDonneesBoutique(nouvellesDonnees, id);
       boutiqueLocaleActiveId = id;
       data = nouvellesDonnees;
       await sauver(synchroniserCloud: false);
@@ -352,6 +384,7 @@ class Stockage {
     data.putIfAbsent('ventes', () => <dynamic>[]);
     data.putIfAbsent('depenses', () => <dynamic>[]);
     data.putIfAbsent('taux', () => 0.0);
+    _etiqueterDonneesBoutique(data, boutiqueLocaleActiveId!);
 
     // Migration transparente des anciens PIN enregistrés en clair.
     if (data['pinHash'] == null || data['pinSalt'] == null) {
@@ -2558,6 +2591,8 @@ class _NouvelArticleScreenState extends State<NouvelArticleScreen> {
     final groupeId = widget.produit?['groupeId']?.toString() ?? id;
     final article = <String, dynamic>{
       'id': id,
+      'boutiqueId': stockage.boutiqueLocaleActiveId,
+      'boutiqueNom': stockage.nomBoutiqueLocaleActive,
       'groupeId': groupeId,
       'reference': ref,
       'nom': nom.text.trim(),
@@ -2896,6 +2931,8 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
       final marque = (p['marque'] ?? '').toString().trim();
       final libelle = '${p['nom']}${marque.isEmpty ? '' : ' · $marque'} (${p['type']}) · ${detailsVariante(p)}';
       lignes.add({
+        'boutiqueId': stockage.boutiqueLocaleActiveId,
+        'boutiqueNom': stockage.nomBoutiqueLocaleActive,
         'produitId': entree.key,
         'produit': libelle,
         'reference': (p['reference'] ?? '').toString(),
@@ -2911,6 +2948,8 @@ class _VenteScreenState extends State<VenteScreen> with CloudDataRefresh<VenteSc
     final total = lignes.fold<double>(0, (s, l) => s + (l['montant'] as num).toDouble());
     final vente = <String, dynamic>{
       'id': idVente,
+      'boutiqueId': stockage.boutiqueLocaleActiveId,
+      'boutiqueNom': stockage.nomBoutiqueLocaleActive,
       'annulee': false,
       'date': dateVente.toIso8601String(),
       'lignes': lignes,
