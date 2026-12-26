@@ -16,7 +16,7 @@ jobs:
           flutter-version: 3.50.4
       - name: Préparer le projet Android
         run: |
-          flutter create . --project-name babouches_sacs --org com.example --platforms android
+          flutter create . --project-name cedjvendo --org com.example --platforms android
           # local_auth Android needs FragmentActivity for the biometric prompt.
           python3 - <<'PY'
           from pathlib import Path
@@ -37,7 +37,7 @@ jobs:
               path.write_text(content)
           print(f"Biométrie Android configurée dans {path}")
           PY
-          grep -Eq 'applicationId = "com.example.babouches_sacs"' android/app/build.gradle.kts || { echo "Identifiant Android inattendu : arrêt pour protéger l'installation existante."; exit 1; }
+          grep -Eq 'applicationId = "com.example.cedjvendo"' android/app/build.gradle.kts || { echo "Identifiant Android inattendu : arrêt pour protéger l'installation existante."; exit 1; }
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
           sed -i '/compileOptions {/a\            isCoreLibraryDesugaringEnabled = true' android/app/build.gradle.kts
           python3 - <<'PY'
@@ -57,7 +57,7 @@ jobs:
           rm -f test/widget_test.dart analysis_options.yaml
       - name: Nom et logo de l'application
         run: |
-          sed -i 's/android:label="[^"]*"/android:label="Jérémie Mapapa"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="CedjVendo"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.USE_BIOMETRIC' android/app/src/main/AndroidManifest.xml || \
             sed -i '/<uses-permission android:name="android.permission.INTERNET" \/>/a\    <uses-permission android:name="android.permission.USE_BIOMETRIC" />' android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
@@ -66,15 +66,20 @@ jobs:
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp"
               android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#FFFFFF" android:pathData="M 33.84 45.36 C 33.84 38.16 42.48 35.28 54.00 35.28 C 65.52 35.28 74.16 38.16 75.60 45.36 L 77.04 65.52 C 77.04 72.00 72.72 75.60 65.52 75.60 L 43.92 75.60 C 37.44 75.60 33.84 71.28 33.84 65.52 Z"/>
-              <path android:strokeColor="#5D3A1A" android:strokeWidth="2.5" android:strokeLineCap="round"
-                  android:pathData="M 33 48 C 46 42 60 42 74 48"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 23,31 L 31,31 L 39,64 Q 40,69 46,69 L 72,69 Q 77,69 79,64 L 87,43 L 36,43 L 34,35 L 23,35 Z"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 43,74 A 5,5 0,1 0 43,84 A 5,5 0,1 0 43,74 Z"/>
+              <path android:fillColor="#FFFFFFFF"
+                  android:pathData="M 73,74 A 5,5 0,1 0 73,84 A 5,5 0,1 0 73,74 Z"/>
+              <path android:fillColor="#FFFF9F1C"
+                  android:pathData="M 47,51 L 53,57 L 66,45 L 71,50 L 53,67 L 42,56 Z"/>
           </vector>
           XML
           cat > android/app/src/main/res/values/ic_launcher_colors.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <color name="ic_launcher_background">#5D3A1A</color>
+              <color name="ic_launcher_background">#1557A6</color>
           </resources>
           XML
           cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
@@ -162,5 +167,5 @@ jobs:
         run: rm -f android/app/release-keystore.jks
       - uses: actions/upload-artifact@v4
         with:
-          name: babouches-sacs-apk
+          name: cedjvendo-apk
           path: build/app/outputs/flutter-apk/app-release.apk
