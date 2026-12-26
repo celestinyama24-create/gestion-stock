@@ -256,10 +256,10 @@ class Stockage {
       nouvellesDonnees.remove('_cloudRole');
       boutiqueLocaleActiveId = id;
       data = nouvellesDonnees;
+      await sauver(synchroniserCloud: false);
       if (!await prefs.setString(_cleActive, id)) {
         throw StateError('Impossible de mémoriser la boutique active.');
       }
-      await sauver(synchroniserCloud: false);
       await CloudAutoSync.reinitialiserPourChangementBoutique();
       cloudDataRevision.value++;
     } catch (_) {
