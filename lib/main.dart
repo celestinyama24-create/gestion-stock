@@ -166,16 +166,144 @@ class CedjVendoApp extends StatelessWidget {
 
 // ===================== DONNÉES (stockées dans le téléphone) =====================
 class Stockage {
-  static const _cle = 'donnees_boutique';
-  static const _cleCopieAutomatique = 'donnees_boutique_copie_precedente';
+  static const _cleHistorique = 'donnees_boutique';
+  static const _cleCopieHistorique = 'donnees_boutique_copie_precedente';
+  static const _cleRegistre = 'cedjvendo_boutiques_locales_v1';
+  static const _cleActive = 'cedjvendo_boutique_locale_active_v1';
   Map<String, dynamic> data = {};
   String? avertissementChargement;
+  List<Map<String, dynamic>> boutiquesLocales = [];
+  String? boutiqueLocaleActiveId;
+
+  String get _cle => boutiqueLocaleActiveId == null
+      ? _cleHistorique
+      : 'cedjvendo_boutique_${boutiqueLocaleActiveId}_donnees';
+  String get _cleCopieAutomatique => boutiqueLocaleActiveId == null
+      ? _cleCopieHistorique
+      : 'cedjvendo_boutique_${boutiqueLocaleActiveId}_copie';
+
+  String get nomBoutiqueLocaleActive {
+    final boutique = boutiquesLocales.where((b) => b['id']?.toString() == boutiqueLocaleActiveId);
+    return boutique.isEmpty ? 'Ma boutique' : boutique.first['nom'].toString();
+  }
+
+  Future<void> _sauverRegistre(SharedPreferences prefs) async {
+    final ok = await prefs.setString(_cleRegistre, jsonEncode(boutiquesLocales));
+    if (!ok) throw StateError('Impossible d’enregistrer les boutiques locales.');
+  }
+
+  Future<void> creerBoutiqueLocale(String nom) async {
+    final libelle = nom.trim();
+    if (libelle.isEmpty) throw ArgumentError('Saisis le nom de la boutique.');
+    if (boutiquesLocales.any((b) => (b['nom'] ?? '').toString().trim().toLowerCase() == libelle.toLowerCase())) {
+      throw ArgumentError('Une boutique porte déjà ce nom.');
+    }
+    await sauver(synchroniserCloud: false);
+    final securite = <String, dynamic>{
+      if (data['pinHash'] != null) 'pinHash': data['pinHash'],
+      if (data['pinSalt'] != null) 'pinSalt': data['pinSalt'],
+      if (data['pinInitial'] != null) 'pinInitial': data['pinInitial'],
+    };
+    final id = 'boutique_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(100000)}';
+    final nouvellesDonnees = <String, dynamic>{
+      'produits': <dynamic>[], 'ventes': <dynamic>[], 'depenses': <dynamic>[], 'taux': 0.0,
+      ...securite,
+    };
+    final prefs = await SharedPreferences.getInstance();
+    final cleDonnees = 'cedjvendo_boutique_${id}_donnees';
+    if (!await prefs.setString(cleDonnees, jsonEncode(nouvellesDonnees))) {
+      throw StateError('Impossible de créer les données de cette boutique.');
+    }
+    boutiquesLocales.add({'id': id, 'nom': libelle, 'creeLe': DateTime.now().toIso8601String()});
+    try {
+      await _sauverRegistre(prefs);
+    } catch (_) {
+      boutiquesLocales.removeWhere((b) => b['id'] == id);
+      await prefs.remove(cleDonnees);
+      rethrow;
+    }
+    await activerBoutiqueLocale(id);
+  }
+
+  Future<void> activerBoutiqueLocale(String id) async {
+    if (id == boutiqueLocaleActiveId) return;
+    if (!boutiquesLocales.any((b) => b['id']?.toString() == id)) {
+      throw ArgumentError('Boutique locale introuvable.');
+    }
+    await sauver(synchroniserCloud: false);
+    final prefs = await SharedPreferences.getInstance();
+    final anciennesDonnees = data;
+    final ancienId = boutiqueLocaleActiveId;
+    try {
+      final brut = prefs.getString('cedjvendo_boutique_${id}_donnees');
+      Map<String, dynamic> nouvellesDonnees = {};
+      if (brut != null) {
+        final valeur = jsonDecode(brut);
+        if (valeur is! Map || !sauvegardeValide(valeur)) {
+          throw const FormatException('Les données de cette boutique sont invalides.');
+        }
+        nouvellesDonnees = Map<String, dynamic>.from(valeur);
+      }
+      nouvellesDonnees.putIfAbsent('produits', () => <dynamic>[]);
+      nouvellesDonnees.putIfAbsent('ventes', () => <dynamic>[]);
+      nouvellesDonnees.putIfAbsent('depenses', () => <dynamic>[]);
+      nouvellesDonnees.putIfAbsent('taux', () => 0.0);
+      for (final cle in ['pinHash', 'pinSalt', 'pinInitial']) {
+        if (anciennesDonnees.containsKey(cle)) nouvellesDonnees[cle] = anciennesDonnees[cle];
+      }
+      nouvellesDonnees.remove('_cloudBoutiqueId');
+      nouvellesDonnees.remove('_cloudVersion');
+      nouvellesDonnees.remove('_cloudRole');
+      boutiqueLocaleActiveId = id;
+      data = nouvellesDonnees;
+      if (!await prefs.setString(_cleActive, id)) {
+        throw StateError('Impossible de mémoriser la boutique active.');
+      }
+      await sauver(synchroniserCloud: false);
+      await CloudAutoSync.reinitialiserPourChangementBoutique();
+      cloudDataRevision.value++;
+    } catch (_) {
+      boutiqueLocaleActiveId = ancienId;
+      data = anciennesDonnees;
+      rethrow;
+    }
+  }
 
   String _empreinte(String pin, String sel) =>
       sha256.convert(utf8.encode('$sel:$pin')).toString();
 
   Future<void> charger() async {
     final prefs = await SharedPreferences.getInstance();
+    // Migration unique : les anciennes données deviennent la première boutique.
+    final registreBrut = prefs.getString(_cleRegistre);
+    if (registreBrut != null) {
+      try {
+        final valeur = jsonDecode(registreBrut);
+        if (valeur is List) {
+          boutiquesLocales = valeur.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((e) => (e['id'] ?? '').toString().isNotEmpty).toList();
+        }
+      } catch (_) {
+        avertissementChargement = 'La liste des boutiques locales est illisible ; les anciennes données sont conservées.';
+      }
+    }
+    if (boutiquesLocales.isEmpty) {
+      final id = 'boutique_${DateTime.now().microsecondsSinceEpoch}';
+      final ancien = prefs.getString(_cleHistorique);
+      if (ancien != null && !await prefs.setString('cedjvendo_boutique_${id}_donnees', ancien)) {
+        throw StateError('Impossible de migrer les données existantes.');
+      }
+      boutiquesLocales = [{'id': id, 'nom': 'Ma boutique', 'creeLe': DateTime.now().toIso8601String()}];
+      await _sauverRegistre(prefs);
+      await prefs.setString(_cleActive, id);
+    }
+    var idActif = prefs.getString(_cleActive);
+    if (!boutiquesLocales.any((b) => b['id']?.toString() == idActif)) {
+      idActif = boutiquesLocales.first['id'].toString();
+      await prefs.setString(_cleActive, idActif);
+    }
+    boutiqueLocaleActiveId = idActif;
     final brut = prefs.getString(_cle);
     if (brut != null) {
       try {
