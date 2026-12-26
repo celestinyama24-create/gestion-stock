@@ -1,5 +1,5 @@
-name: babouches_sacs
-description: Gestion des ventes de babouches et sacs (USD et FC).
+name: cedjvendo
+description: Application universelle de gestion des ventes et des boutiques.
 publish_to: 'none'
 version: 1.0.2+3
 
