@@ -197,20 +197,20 @@ class Stockage {
     final produits = cible['produits'];
     if (produits is List) {
       for (final p in produits.whereType<Map>()) {
-        p['boutiqueId'] ??= id;
-        p['boutiqueNom'] ??= nom;
+        p['boutiqueId'] = id;
+        p['boutiqueNom'] = nom;
       }
     }
     final ventes = cible['ventes'];
     if (ventes is List) {
       for (final v in ventes.whereType<Map>()) {
-        v['boutiqueId'] ??= id;
-        v['boutiqueNom'] ??= nom;
+        v['boutiqueId'] = id;
+        v['boutiqueNom'] = nom;
         final lignes = v['lignes'];
         if (lignes is List) {
           for (final l in lignes.whereType<Map>()) {
-            l['boutiqueId'] ??= id;
-            l['boutiqueNom'] ??= nom;
+            l['boutiqueId'] = id;
+            l['boutiqueNom'] = nom;
           }
         }
       }
@@ -643,6 +643,7 @@ class CloudAutoSync {
       for (final cle in ['pinHash', 'pinSalt', 'pinInitial']) {
         if (stockage.data.containsKey(cle)) donnees[cle] = stockage.data[cle];
       }
+      stockage._etiqueterDonneesBoutique(donnees, stockage.boutiqueLocaleActiveId!);
       donnees['_cloudBoutiqueId'] = id;
       donnees['_cloudVersion'] = distant.version;
       donnees['_cloudRole'] = stockage.data['_cloudRole'];
@@ -3988,6 +3989,7 @@ class _SynchronisationCloudPanelState extends State<SynchronisationCloudPanel> {
         (b) => b['boutique_id']?.toString() == id,
         orElse: () => <String, dynamic>{},
       );
+      stockage._etiqueterDonneesBoutique(donneesImportees, stockage.boutiqueLocaleActiveId!);
       stockage.data = donneesImportees
         ..['_cloudBoutiqueId'] = id
         ..['_cloudVersion'] = distant.version
@@ -4758,7 +4760,9 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
       }
       final contenu = jsonDecode(utf8.decode(octets));
       if (contenu is Map && contenu['_boutiqueLocaleId'] != null &&
-          contenu['_boutiqueLocaleId'].toString() != stockage.boutiqueLocaleActiveId) {
+          contenu['_boutiqueLocaleId'].toString() != stockage.boutiqueLocaleActiveId &&
+          (contenu['_boutiqueLocaleNom'] ?? '').toString().trim().toLowerCase() !=
+              stockage.nomBoutiqueLocaleActive.trim().toLowerCase()) {
         if (mounted) message(context, 'Cette sauvegarde appartient à une autre boutique. Sélectionne la boutique correspondante avant de la restaurer.');
         return;
       }
@@ -5177,7 +5181,7 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
           icon: Icon(Icons.arrow_back_rounded),
           onPressed: retourAccueil,
         ),
-        title: Text('Rapports & gestion'),
+        title: Text('Rapports · ${stockage.nomBoutiqueLocaleActive}'),
         actions: [
           IconButton(icon: Icon(Icons.lock_reset_rounded), tooltip: 'Changer le code', onPressed: changerPin),
         ],
@@ -5327,6 +5331,9 @@ class _RapportScreenState extends State<RapportScreen> with CloudDataRefresh<Rap
                       : '${v['quantite']} × ${v['produit']}',
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: couleurTextePalette, fontWeight: FontWeight.w800, fontSize: 12)),
+                  Text((v['boutiqueNom'] ?? stockage.nomBoutiqueLocaleActive).toString(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: couleurAccentFoncePalette, fontWeight: FontWeight.w800, fontSize: 10)),
                   SizedBox(height: 3),
                   Text('${_dateCourte(DateTime.parse(v['date']))} · ${v['vendeur']}${(v['client'] ?? '').toString().isEmpty ? '' : ' · ${v['client']}'}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
