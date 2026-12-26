@@ -1433,6 +1433,8 @@ class _AccueilScreenState extends State<AccueilScreen> with CloudDataRefresh<Acc
                 style: TextStyle(fontSize: 25, height: 1.15, fontWeight: FontWeight.w800, color: _encre, letterSpacing: -0.6)),
               SizedBox(height: 6),
               Text(_dateDuJour(), style: TextStyle(color: _ardoise, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 14),
+              const GestionBoutiquesLocalesPanel(),
               ValueListenableBuilder<String?>(
                 valueListenable: CloudAutoSync.statut,
                 builder: (context, statut, _) => statut == null
@@ -3486,6 +3488,118 @@ class _StockScreenState extends State<StockScreen> with CloudDataRefresh<StockSc
 }
 
 // ===================== RAPPORT (propriétaire, code PIN) =====================
+
+class GestionBoutiquesLocalesPanel extends StatefulWidget {
+  const GestionBoutiquesLocalesPanel({super.key});
+
+  @override
+  State<GestionBoutiquesLocalesPanel> createState() => _GestionBoutiquesLocalesPanelState();
+}
+
+class _GestionBoutiquesLocalesPanelState extends State<GestionBoutiquesLocalesPanel> {
+  bool _chargement = false;
+
+  Future<void> _ajouterBoutique() async {
+    final controleur = TextEditingController();
+    final nom = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ajouter une boutique'),
+        content: TextField(
+          controller: controleur,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nom de la boutique', hintText: 'Ex. Cedj Téléphones'),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, controleur.text.trim()), child: const Text('Créer')),
+        ],
+      ),
+    );
+    controleur.dispose();
+    if (nom == null || nom.trim().isEmpty || !mounted) return;
+    setState(() => _chargement = true);
+    try {
+      await stockage.creerBoutiqueLocale(nom);
+      if (mounted) {
+        setState(() {});
+        message(context, 'Boutique créée. Son stock et son historique sont indépendants.');
+      }
+    } catch (e) {
+      if (mounted) message(context, e.toString().replaceFirst('ArgumentError: ', ''));
+    } finally {
+      if (mounted) setState(() => _chargement = false);
+    }
+  }
+
+  Future<void> _changerBoutique(String? id) async {
+    if (id == null || id == stockage.boutiqueLocaleActiveId || _chargement) return;
+    setState(() => _chargement = true);
+    try {
+      await stockage.activerBoutiqueLocale(id);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) message(context, 'Changement impossible : $e');
+    } finally {
+      if (mounted) setState(() => _chargement = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final boutiques = stockage.boutiquesLocales;
+    final active = stockage.boutiqueLocaleActiveId;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: couleurBordurePalette),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 38, height: 38,
+            decoration: BoxDecoration(color: couleurAccentDoucePalette, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.store_mall_directory_outlined, color: couleurAccentFoncePalette),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Mes boutiques', style: TextStyle(color: couleurTextePalette, fontSize: 14, fontWeight: FontWeight.w900)),
+            Text('\${boutiques.length} espace(s) indépendant(s)', style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10)),
+          ])),
+          IconButton(
+            tooltip: 'Ajouter une boutique',
+            onPressed: _chargement ? null : _ajouterBoutique,
+            icon: Icon(Icons.add_circle_rounded, color: couleurAccentPalette, size: 27),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: boutiques.any((b) => b['id']?.toString() == active) ? active : null,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Boutique active', prefixIcon: Icon(Icons.store_outlined)),
+          items: boutiques.map((b) => DropdownMenuItem<String>(
+            value: b['id'].toString(),
+            child: Text((b['nom'] ?? 'Boutique').toString(), overflow: TextOverflow.ellipsis),
+          )).toList(),
+          onChanged: _chargement ? null : _changerBoutique,
+        ),
+        const SizedBox(height: 7),
+        Text(
+          'Chaque boutique possède ses propres articles, ventes, dépenses et taux de change. Les données ne sont pas copiées lors de la création.',
+          style: TextStyle(color: couleurTexteSecondairePalette, fontSize: 10, height: 1.35),
+        ),
+        if (_chargement) const Padding(
+          padding: EdgeInsets.only(top: 9),
+          child: LinearProgressIndicator(minHeight: 2),
+        ),
+      ]),
+    );
+  }
+}
 
 class SynchronisationCloudPanel extends StatefulWidget {
   const SynchronisationCloudPanel({super.key});
